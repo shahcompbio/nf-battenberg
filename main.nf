@@ -1,15 +1,22 @@
 // cgpBattenberg WGS copy-number pipeline. Ports toil_battenberg.
 // See STAGES.md for the stage specification.
 
-include { SUBCLONES     } from './subworkflows/local/subclones.nf'
-include { REFIT         } from './subworkflows/local/refit.nf'
-include { FINALISE_RUN  } from './subworkflows/local/finalise.nf'
+include { SUBCLONES    } from './subworkflows/local/subclones.nf'
+include { REFIT        } from './subworkflows/local/refit.nf'
+include { FINALISE_RUN } from './subworkflows/local/finalise.nf'
 
 def required(name, value) {
     if (value == null) {
         error "Missing --${name}. It is required for --step ${params.step}."
     }
     return value
+}
+
+// A --flag on the command line arrives as a string, so "false" is truthy.
+def as_bool(value) {
+    value instanceof Boolean
+        ? value
+        : value?.toString()?.toLowerCase() in ['true', '1', 'yes']
 }
 
 workflow {
@@ -33,7 +40,8 @@ workflow {
     ignore_contigs_file  = file(required('ignore_contigs_file', params.ignore_contigs_file))
     thousand_genomes_loc = file(required('thousand_genomes_loc', params.thousand_genomes_loc))
     impute_info          = file(required('impute_info', params.impute_info))
-    is_male              = required('sex', params.sex).toUpperCase() == 'MALE'
+    is_male              = required('sex', params.sex).toString().toUpperCase() == 'MALE'
+    scatter_impute       = params.scatter_impute == null ? true : as_bool(params.scatter_impute)
 
     bin_dir = "${projectDir}/bin"
     asset_dir = "${projectDir}/assets"
@@ -48,6 +56,19 @@ workflow {
         caveman_cn_inputs      : file("${bin_dir}/caveman_cn_inputs.py"),
     ]
 
+    // publishable channels, union across the four sub-commands
+    pub_mutant_logr  = channel.empty()
+    pub_subclones    = channel.empty()
+    pub_rho_psi      = channel.empty()
+    pub_plots        = channel.empty()
+    pub_solution     = channel.empty()
+    pub_workdir      = channel.empty()
+    pub_cn_vcf       = channel.empty()
+    pub_intermediates = channel.empty()
+    pub_ncontamination = channel.empty()
+    pub_tumour_cn    = channel.empty()
+    pub_normal_cn    = channel.empty()
+
     if (params.step == 'subclones') {
         SUBCLONES(
             bams,
@@ -58,9 +79,15 @@ workflow {
             impute_info,
             file(required('impute_dir', params.impute_dir)),
             is_male,
-            params.scatter_impute == null ? true : params.scatter_impute,
+            scatter_impute,
             assets,
         )
+        pub_mutant_logr = SUBCLONES.out.mutant_logr
+        pub_subclones   = SUBCLONES.out.subclones
+        pub_rho_psi     = SUBCLONES.out.rho_psi
+        pub_plots       = SUBCLONES.out.plots
+        pub_solution    = SUBCLONES.out.solution
+        pub_workdir     = SUBCLONES.out.workdir.map { _tn, _nn, wd -> wd }
     }
     else if (params.step in ['refitcn', 'forcecn']) {
         prior_workdir = channel.fromPath("${params.prior_outdir ?: params.outdir}/tmpBattenberg", type: 'dir', checkIfExists: true)
@@ -89,6 +116,8 @@ workflow {
             prior_workdir,
             assets,
         )
+        pub_solution = REFIT.out.solution
+        pub_workdir  = REFIT.out.workdir.map { _tn, _nn, wd -> wd }
     }
     else if (params.step == 'finalise') {
         prior_workdir = channel.fromPath("${params.prior_outdir ?: params.outdir}/tmpBattenberg", type: 'dir', checkIfExists: true)
@@ -109,8 +138,50 @@ workflow {
             chosen_solution,
             assets,
         )
+        pub_cn_vcf         = FINALISE_RUN.out.cn_vcf
+        pub_intermediates  = FINALISE_RUN.out.intermediates
+        pub_ncontamination = FINALISE_RUN.out.ncontamination
+        pub_tumour_cn      = FINALISE_RUN.out.tumour_cn
+        pub_normal_cn      = FINALISE_RUN.out.normal_cn
+        pub_workdir        = FINALISE_RUN.out.workdir.map { _tn, _nn, wd -> wd }
     }
     else {
         error "Unknown --step '${params.step}'. Use subclones, refitcn, forcecn or finalise."
     }
+
+    versions = channel.topic('versions')
+        .unique()
+        .map { process, tool, version -> [process.tokenize(':')[-1], "${tool}: ${version}"] }
+        .groupTuple()
+        .map { process, tools -> "${process}:\n  ${tools.sort().join('\n  ')}" }
+        .collectFile(name: 'versions.yml', sort: true, newLine: true)
+
+    publish:
+    mutant_logr   = pub_mutant_logr
+    subclones     = pub_subclones
+    rho_psi       = pub_rho_psi
+    plots         = pub_plots
+    solution      = pub_solution
+    workdir       = pub_workdir
+    cn_vcf        = pub_cn_vcf
+    intermediates = pub_intermediates
+    ncontamination = pub_ncontamination
+    tumour_cn     = pub_tumour_cn
+    normal_cn     = pub_normal_cn
+    versions      = versions
+}
+
+output {
+    mutant_logr    { path '.' }
+    subclones      { path '.' }
+    rho_psi        { path '.' }
+    plots          { path '.' }
+    solution       { path '.' }
+    workdir        { path '.' }
+    cn_vcf         { path '.' }
+    intermediates  { path '.' }
+    ncontamination { path '.' }
+    tumour_cn      { path '.' }
+    normal_cn      { path '.' }
+    versions       { path 'pipeline_info' }
 }

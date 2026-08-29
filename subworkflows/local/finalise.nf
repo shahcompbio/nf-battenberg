@@ -48,6 +48,7 @@ workflow FINALISE_RUN {
     )
 
     emit:
+    workdir        = FINALISE.out.workdir
     cn_vcf         = FINALISE.out.cn_vcf
     intermediates  = FINALISE.out.intermediates
     ncontamination = CAVEMAN_INPUTS.out.ncontamination

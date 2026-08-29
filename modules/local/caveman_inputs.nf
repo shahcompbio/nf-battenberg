@@ -3,7 +3,6 @@
 
 process CAVEMAN_INPUTS {
     tag "${tumor_name}"
-    publishDir params.outdir, mode: params.publish_dir_mode, overwrite: true
 
     input:
     tuple val(tumor_name), val(normal_name), path(workdir, stageAs: 'tmpBattenberg_in')

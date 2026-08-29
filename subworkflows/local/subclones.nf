@@ -88,9 +88,10 @@ workflow SUBCLONES {
     )
 
     emit:
-    workdir   = BATTENBERG_CORE.out.workdir
-    solution  = BATTENBERG_CORE.out.solution
-    subclones = BATTENBERG_CORE.out.subclones
-    rho_psi   = BATTENBERG_CORE.out.rho_psi
-    plots     = BATTENBERG_CORE.out.plots
+    workdir     = BATTENBERG_CORE.out.workdir
+    solution    = BATTENBERG_CORE.out.solution
+    subclones   = BATTENBERG_CORE.out.subclones
+    rho_psi     = BATTENBERG_CORE.out.rho_psi
+    plots       = BATTENBERG_CORE.out.plots
+    mutant_logr = BAFLOG.out.mutant_logr
 }

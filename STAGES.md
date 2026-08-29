@@ -226,6 +226,18 @@ The `tmpBattenberg/` directory is threaded as a channel: `BAFLOG` emits it,
 Fallback if the per-chromosome `IMPUTE` split leaks state across work
 directories: run stages 5–10 inside `BATTENBERG_CORE` with `battenberg.pl -t`.
 
+## Port status
+
+| Item | State |
+|---|---|
+| `nextflow lint` (strict syntax) | clean |
+| topic channels (`versions`) | done — every process emits `[process, tool, version]`, `main.nf` writes `pipeline_info/versions.yml` |
+| workflow outputs (`output {}` block) | done — no `publishDir`; every deliverable published flat to `--outdir` |
+| static typing (`nextflow.enable.types`) | **deferred** — needs the type-check loop against a script-verified base. A typed refactor (tuples → records across 8 modules) on script logic not yet run against real cgpBattenberg multiplies risk. Do it after the first successful cluster run. |
+| script-level correctness | **unverified** — cgpBattenberg cannot run on the dev machine (arm64, no panels, no test BAMs). Every `script:` block is a faithful reconstruction of `jobs.py`; `stub:` blocks produce the contract filenames. Validate on the cluster against a known sample. |
+| `IMPUTE` per-chromosome scatter | structurally in place; `params.scatter_impute = false` routes phasing through `BATTENBERG_CORE` instead. Confirm the `-index` file isolation on the first cluster run. |
+| Nim binaries | x86-64; run inside the amd64 cgp container only, or rebuild (`assets/*.nim`). |
+
 ## Assets carried unchanged from `toil_battenberg/data/`
 
 | File | Purpose | Notes |
