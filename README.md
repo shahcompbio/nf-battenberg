@@ -6,6 +6,22 @@
 
 A toil implementation of [cgpBattenberg 1.4.0][battenberg] for WGS data, to learn more, see this [presentation][presentation] and this [paper][paper]. `toil_battenberg` is passing all tests with +90% coverage. Several unit tests are included for all modules including `jobs` ✅.
 
+> **Nextflow port in progress** (branch `nextflow`). The Toil package is being
+> replaced by a Nextflow DSL2 pipeline (`main.nf`, `modules/`, `subworkflows/`).
+> See `STAGES.md` for the stage specification and the mapping between the two.
+> The Toil package stays as the reference implementation until the Nextflow
+> version is validated against a known sample on the cluster.
+>
+> ```
+> nextflow run . -profile singularity --step subclones \
+>     --tumor_bam t.bam --normal_bam n.bam --reference gr37.fasta --sex MALE \
+>     --impute_info impute_info.txt --impute_dir impute/ \
+>     --thousand_genomes_loc 1000genomesloci/ --prob_loci probloci.txt.gz \
+>     --ignore_contigs_file ignored-contigs.txt --outdir out/
+> ```
+>
+> `--step` is one of `subclones`, `refitcn`, `forcecn`, `finalise`.
+
 ## Contents
 
 - [Contents](#contents)
