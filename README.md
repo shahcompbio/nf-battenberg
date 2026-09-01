@@ -311,9 +311,8 @@ analysis after the run finishes.
 
 ### Tests
 
-`cgpBattenberg` can't run without an amd64 host, the container, real reference
-panels, and real BAMs, so none of the local checks run the science. They check
-the DAG wiring, the strict Nextflow syntax, and the `bin/` scripts:
+Most local checks verify the DAG wiring, the strict Nextflow syntax, and the
+`bin/` scripts, not the science:
 
 ```bash
 export JAVA_HOME="$HOME/.sdkman/candidates/java/21-tem"   # Nextflow needs this in non-interactive shells
@@ -331,8 +330,20 @@ export JAVA_HOME="$HOME/.sdkman/candidates/java/21-tem"   # Nextflow needs this 
   set for each.
 - **`pytest tests/test_bin.py`**: runs each `bin/*.py --self-check`.
 
-A real `subclones` run on the cluster against a known sample is the only check
-of the analysis itself, and is still outstanding.
+**Real cgpBattenberg, tiny data.** `tests/mini/` is a ~7 MB synthetic
+tumour/normal pair (23 short chromosomes, a CN gain on chr2, a loss on chr5)
+that runs the actual toolchain in `nf-battenberg:prod`:
+
+```bash
+nextflow run . -profile mini --step subclones                        # ~90 s under amd64 emulation
+nf-test test --config tests/integration/nf-test.config               # the same run, asserted
+```
+
+`subclones`, `forcecn`, and `refitcn` complete for real — real `battenberg.pl`,
+`impute2`, and ASCAT R, with chr2/chr5 landing differential copy-number calls.
+`finalise` reaches `battenberg_CN_to_VCF.pl` and then needs a sample with
+realistic allelic imbalance. See `tests/mini/README.md`. A cluster run against
+a known real sample is still the only check of call accuracy.
 
 ### Container
 

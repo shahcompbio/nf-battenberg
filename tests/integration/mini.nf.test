@@ -1,0 +1,42 @@
+// Real (non-stub) subclones run against tests/mini/ in the nf-battenberg
+// image. Gated: this file sits outside nf-test.config's testsDir, so
+// `nf-test test` skips it. Run it explicitly, with the image built:
+//
+//   docker build -t nf-battenberg:prod .        # see docker/RECIPE.md
+//   nf-test test tests/integration/mini.nf.test
+//
+// Finishes in ~90 s under amd64 emulation. See tests/mini/README.md.
+
+nextflow_pipeline {
+
+    name "mini subclones (real cgpBattenberg)"
+    script "main.nf"
+
+    test("subclones, end to end") {
+        when {
+            params {
+                step = "subclones"
+                outdir = "$outputDir"
+            }
+        }
+        then {
+            assert workflow.success
+
+            def subclones = path("$outputDir/tumour_subclones.txt")
+            assert subclones.exists()
+            def rows = subclones.readLines().findAll { it && !it.startsWith("\t") }
+            assert rows.size() == 23
+
+            // chr2 carries the synthetic gain, chr5 the loss: their total
+            // copy number must bracket the diploid rest.
+            def ntot = { c -> rows.find { it.split("\t")[1] == c }.split("\t")[7] as double }
+            assert ntot("2") > ntot("1")
+            assert ntot("5") < ntot("1")
+
+            assert path("$outputDir/tumour_rho_and_psi.txt").exists()
+            assert path("$outputDir/tumour_mutantLogR.tab").exists()
+            assert path("$outputDir/subclones_original").exists()
+            assert path("$outputDir/tmpBattenberg").exists()
+        }
+    }
+}
