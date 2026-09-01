@@ -14,8 +14,10 @@ copy-number inputs, and chromosome X copy number for male samples.
 ## Requirements
 
 - Nextflow 26.04 or later.
-- Docker or Singularity. Every process runs in `papaemmelab/docker-cgp:v1.1`
-  (`battenberg.pl`, `FitCopyNumber.R`, `samtools`, `impute2`, R, Python).
+- Docker or Singularity. Every process runs in `shahcompbio/nf-battenberg`,
+  built from this repo's `Dockerfile`: cgpBattenberg 1.4.0 (`battenberg.pl`,
+  `FitCopyNumber.R`, `fastPCF.R`), `samtools`, `impute2`, R, and Python 3.12
+  for `bin/*.py`. See [Container](#container).
 - A GRCh37d5 reference FASTA with its `.fai` index, and the five Battenberg
   reference panels: `impute_info`, `impute_dir`, `thousand_genomes_loc`,
   `prob_loci`, `ignore_contigs_file`.
@@ -307,23 +309,56 @@ analysis after the run finishes.
 
 ## Developer notes
 
-```bash
-export JAVA_HOME="$HOME/.sdkman/candidates/java/21-tem"   # non-interactive shells
+### Tests
 
-nextflow lint -o concise .                             # strict-syntax check
-nf-test test                                             # stub test suite
-nextflow run . -stub -profile test --step subclones    # stub run
-pytest tests/test_bin.py                                 # bin/ self-checks
+`cgpBattenberg` can't run without an amd64 host, the container, real reference
+panels, and real BAMs, so none of the local checks run the science. They check
+the DAG wiring, the strict Nextflow syntax, and the `bin/` scripts:
+
+```bash
+export JAVA_HOME="$HOME/.sdkman/candidates/java/21-tem"   # Nextflow needs this in non-interactive shells
 ```
 
-- cgpBattenberg can't run in a local checkout: it needs an amd64 host, the
-  100 GB container, the reference panels, and real BAMs. Validate a release
-  on the cluster against a known sample.
+- **`nextflow lint -o concise .`**: strict-syntax check on every `.nf` file.
+- **`nf-test test`**: stub run of all four sub-commands (5 tests). The stub
+  blocks `touch` the output filenames, so this asserts the process graph and
+  the output contract. It sets up the per-step parameters itself.
+- **`nextflow run . -stub -profile test --step subclones`**: one stub run.
+  `--step subclones` needs nothing else (the `test` profile fills in the
+  inputs from `tests/data/`). `refitcn`, `forcecn`, and `finalise` also need
+  `--prior_outdir` and their own parameters (`--chromosome`, `--rho`,
+  `--subclones_dir`, and so on); `tests/pipeline/main.nf.test` has a working
+  set for each.
+- **`pytest tests/test_bin.py`**: runs each `bin/*.py --self-check`.
+
+A real `subclones` run on the cluster against a known sample is the only check
+of the analysis itself, and is still outstanding.
+
+### Container
+
+`Dockerfile` builds `shahcompbio/nf-battenberg:1.5.0`:
+
+```bash
+docker buildx build --target prod --platform=linux/amd64 \
+    -t shahcompbio/nf-battenberg:1.5.0 .
+```
+
+It copies the cgpBattenberg 1.4.0 toolchain out of a known-good image
+(`papaemmelab/docker-cgp:v1.1`) onto a clean single-purpose base and adds the
+Python that `bin/*.py` needs. `docker/RECIPE.md` records the from-source
+recipe, for dropping that build-time dependency later.
+
+Why not build 1.4.0 from source now: it's a 2016-era Sanger stack (Ubuntu
+16.04, perl 5.18.4, samtools 0.1.20) with no upstream Dockerfile. cgpBattenberg
+3.x does have one, but 3.x is a different pipeline: it takes `-gender` instead
+of `-is-male` and runs an extra `gccorrect` stage.
+
+### Other
+
 - The Toil implementation this repo forked from stays as the reference for
   stage behaviour: `papaemmelab/toil_battenberg`, branch `cleanup`.
-- The Nim allele-counter binaries in `assets/` are x86-64 ELF. They run
-  inside the amd64 cgpBattenberg container; rebuild from `assets/*.nim` for
-  another architecture.
+- The Nim allele-counter binaries in `assets/` are x86-64 ELF. Nextflow stages
+  them into each process; rebuild from `assets/*.nim` for another architecture.
 - Commit messages: one line, [Conventional Commits][conventional-commits],
   scope from `SCOPES.md`.
 
