@@ -3,8 +3,8 @@
 // BattenbergProcessAlleleCount + gatherallele.
 //
 // The Nim binaries in assets/ are x86-64 static ELF. They run inside the
-// amd64 cgp container. Rebuild for another arch with assets/*.nim and
-// hts_nim_static_builder (see README.md).
+// amd64 shahcompbio/nf-battenberg container. Rebuild for another arch with
+// assets/*.nim and hts_nim_static_builder (see README.md).
 
 process ALLELE_COUNT {
     tag "${sample}:chr${chrom}"

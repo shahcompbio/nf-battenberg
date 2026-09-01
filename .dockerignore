@@ -1,5 +1,3 @@
-# The image only needs assets/ (minus the Nim sources). Keep the whole rest
-# of the context — .git, work/, tests/, BAM fixtures — out of the build.
+# The Dockerfile copies its toolchain from another image and adds Python via
+# uv. Nothing from the repo goes into the build, so keep the whole context out.
 *
-!assets/
-assets/*.nim
