@@ -1,77 +1,40 @@
 # Contributing
 
-Contributions are welcome, and they are greatly appreciated! Every little bit helps, and credit will always be given. This project could always use more documentation, whether as part of the README, in docstrings, or even on the web in blog posts articles, and such.
-
-Submmit an [issue] if you found a bug or have a great idea for a new feature!
+Contributions are welcome. Open an [issue] first for a bug or a feature idea.
 
 ## Development
 
-Follow these steps for local development:
+1. Clone the repo and create a branch:
 
-1. Bet you've read the [Zen Of Python].
+        git clone git@github.com:shahcompbio/nf-battenberg.git
+        cd nf-battenberg
+        git checkout -b short-name-for-the-change
 
-1. Clone your toil_battenberg locally:
+2. Make the change. `CLAUDE.md` describes the architecture, the process
+   reference, and the contract with the Isabl `BATTENBERG` app. Keep `STAGES.md`
+   in step with the code.
 
-        git clone git@github.com:papaemmelab/toil_battenberg.git
+3. Run the checks (see the README "Develop" section for the full set):
 
-1. Create a branch for local development:
+        export JAVA_HOME="$HOME/.sdkman/candidates/java/21-tem"
+        nextflow lint -o concise .
+        nf-test test
+        pytest tests/test_bin.py
 
-        git pull
-        git checkout -b name-of-your-bugfix-or-feature
+   Real cgpBattenberg needs the cluster. Note in the pull request whether you
+   validated the change against a sample or only stub-tested it.
 
-    Now you can make your changes locally.
+4. Commit with a [Conventional Commits] message: one line,
+   `<type>(<scope>): <summary>`, scope from `SCOPES.md`. Set the template once
+   with `git config commit.template .gitmessage`.
 
-1. Create a test in:
+5. Bump `manifest.version` in `nextflow.config` when the change warrants a
+   release, following [semantic versioning], and tag the release.
 
-        toil_battenberg/tests
-
-1. Run [pytest] with [coverage], [pylint] and [pydocstyle]:
-
-    Update paths in `pytest.ini` and run [pytest]:
-
-        py.test tests --cov=toil_battenberg
-
-    To just check that your changes pass our [pylint] and [pydocstyle] requirements:
-
-        pylint --rcfile=.pylintrc toil_battenberg
-        pydocstyle --config=.pydocstylerc toil_battenberg
-
-1. Commit your changes and push your branch to GitHub (see our [`.gitmessage`] template):
-
-        git add .
-        git config commit.template .gitmessage
-        git commit -m ":emoji-name: your short and nice description"
-        git push origin name-of-your-bugfix-or-feature
-
-    `emoji-name` should be one of the following:
-
-    | emoji | name                 | type of change              |
-    | ----- | -------------------- | --------------------------- |
-    | 🚀    | `:rocket:`           | new feature                 |
-    | 🐛    | `:bug:`              | bug fix                     |
-    | 📝    | `:memo:`             | changes to documentation    |
-    | 🎨    | `:art:`              | formatting  no code change  |
-    | 🔧    | `:wrench:`           | refactoring production code |
-    | ✅    | `:white_check_mark:` | adding/editing test logic   |
-    | 👕    | `:shirt:`            | no production code change   |
-    | 💎    | `:gem:`              | bump to new version         |
-
-    If you are suggesting a new version make sure you are following the [semantic versioning] guidelines and then update the [`VERSION`] file:
-
-        git add toil_battenberg/VERSION
-        git commit -m ":gem: bump to version 0.1.0"
-
-1. Submit a [pull request] through the GitHub website.
+6. Open a [pull request].
 
 <!-- References -->
-[`VERSION`]: ../papaemmelab/VERSION
-[`.gitmessage`]: ../.gitmessage
-[pytest]: https://docs.pytest.org/en/latest/
-[pytest-env]: https://github.com/MobileDynasty/pytest-env
-[semantic versioning]: http://semver.org/
-[pulls]: https://github.com/papaemmelab/toil_battenberg/pulls
-[pydocstyle]: http://www.pydocstyle.org/en
-[pylint]: https://www.pylint.org/
-[coverage]:https://coverage.readthedocs.io
-[pull request]: https://github.com/papaemmelab/toil_battenberg/compare
-[zen of python]: https://www.python.org/dev/peps/pep-0020/#the-zen-of-python
+[issue]: https://github.com/shahcompbio/nf-battenberg/issues
+[pull request]: https://github.com/shahcompbio/nf-battenberg/compare
+[Conventional Commits]: https://www.conventionalcommits.org/
+[semantic versioning]: https://semver.org/

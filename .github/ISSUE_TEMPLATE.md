@@ -1,21 +1,20 @@
-* toil_battenberg version:
-* Python version:
-* Operating System:
+* nf-battenberg version (or commit):
+* Nextflow version:
+* Container runtime (Docker / Singularity) and version:
+* Executor (local / Slurm / LSF):
 
 ### Description
 
-Describe what you were trying to get done.
-Tell us what happened, what went wrong, and what you expected to happen.
+Describe what you were trying to do, what happened, and what you expected.
 
-### What I Did
+### Steps to reproduce
 
 ```
-Paste the command(s) you ran and the output.
-If there was a crash, please include the traceback here.
+Paste the `nextflow run` command, the `-profile`, and the relevant part of
+the console output or `.nextflow.log`.
 ```
 
 ### New feature
 
-- Explain in detail how it would work.
-- Keep the scope as narrow as possible, to make it easier to implement.
-- Remember that this is a volunteer-driven project, and that code contributions are welcome :)
+- Explain how it would work.
+- Keep the scope as narrow as possible.
