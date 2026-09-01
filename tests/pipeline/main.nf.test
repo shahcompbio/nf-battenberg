@@ -1,0 +1,99 @@
+// Stub runs of every sub-command. The stub blocks create the expected output
+// filenames, so these tests check the DAG wiring and the output contract, not
+// the science. Real cgpBattenberg validation is a cluster exercise.
+
+nextflow_pipeline {
+
+    name "battenberg sub-commands (stub)"
+    script "main.nf"
+
+    test("subclones, impute inside core") {
+        options "-stub"
+        when {
+            params {
+                step = "subclones"
+                scatter_impute = false
+                outdir = "$outputDir"
+            }
+        }
+        then {
+            assert workflow.success
+            assert path("$outputDir/tumor_subclones.txt").exists()
+            assert path("$outputDir/tumor_rho_and_psi.txt").exists()
+            assert path("$outputDir/tumor_mutantLogR.tab").exists()
+            assert path("$outputDir/subclones_original").exists()
+            assert path("$outputDir/tmpBattenberg").exists()
+        }
+    }
+
+    test("subclones, per-chromosome impute scatter") {
+        options "-stub"
+        when {
+            params {
+                step = "subclones"
+                scatter_impute = true
+                outdir = "$outputDir"
+            }
+        }
+        then {
+            assert workflow.success
+            assert workflow.trace.tasks().size() == 1 + 46 + 1 + 23 + 1
+        }
+    }
+
+    test("refitcn") {
+        options "-stub"
+        when {
+            params {
+                step = "refitcn"
+                prior_outdir = "$projectDir/tests/data/prior"
+                outdir = "$outputDir"
+                chromosome = 1
+                start_position = 12345
+                major_allele = 2
+                minor_allele = 1
+            }
+        }
+        then {
+            assert workflow.success
+            assert path("$outputDir/subclones_chr1_pos12345_maj2_min1").exists()
+        }
+    }
+
+    test("forcecn") {
+        options "-stub"
+        when {
+            params {
+                step = "forcecn"
+                prior_outdir = "$projectDir/tests/data/prior"
+                outdir = "$outputDir"
+                rho = 0.5
+                psi = 3.0
+            }
+        }
+        then {
+            assert workflow.success
+            assert path("$outputDir/subclones_rho0.5000_psi3.0000").exists()
+        }
+    }
+
+    test("finalise") {
+        options "-stub"
+        when {
+            params {
+                step = "finalise"
+                prior_outdir = "$projectDir/tests/data/prior"
+                outdir = "$outputDir"
+                subclones_dir = "$projectDir/tests/data/prior/subclones_original"
+            }
+        }
+        then {
+            assert workflow.success
+            assert path("$outputDir/tumor_battenberg_cn.vcf.gz").exists()
+            assert path("$outputDir/CAVEMAN_NCONTAMINATION.txt").exists()
+            assert path("$outputDir/tumor_caveman_tumour_cn_input.txt").exists()
+            assert path("$outputDir/tumor_caveman_normal_cn_input.txt").exists()
+            assert path("$outputDir/intermediates.tar.gz").exists()
+        }
+    }
+}
