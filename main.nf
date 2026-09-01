@@ -12,13 +12,6 @@ def required(name, value) {
     return value
 }
 
-// A --flag on the command line arrives as a string, so "false" is truthy.
-def as_bool(value) {
-    value instanceof Boolean
-        ? value
-        : value?.toString()?.toLowerCase() in ['true', '1', 'yes']
-}
-
 workflow {
     main:
     // --- common inputs, shared by every step ---
@@ -41,7 +34,8 @@ workflow {
     thousand_genomes_loc = file(required('thousand_genomes_loc', params.thousand_genomes_loc))
     impute_info          = file(required('impute_info', params.impute_info))
     is_male              = required('sex', params.sex).toString().toUpperCase() == 'MALE'
-    scatter_impute       = params.scatter_impute == null ? true : as_bool(params.scatter_impute)
+    // a --flag on the command line arrives as a string, so "false" is truthy
+    scatter_impute       = "${params.scatter_impute}".toLowerCase() !in ['false', '0', 'no']
 
     bin_dir = "${projectDir}/bin"
     asset_dir = "${projectDir}/assets"
