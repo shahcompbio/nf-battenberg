@@ -1,18 +1,14 @@
 # nf-battenberg
 
-A Nextflow DSL2 pipeline that runs [cgpBattenberg 1.4.0][battenberg] for
-whole-genome tumour/normal copy-number calling.
+`nf-battenberg` runs [cgpBattenberg 1.4.0][battenberg] on paired tumour/normal
+whole-genome sequencing data to call somatic copy number. It's a Nextflow
+DSL2 pipeline: a thin orchestration layer around the `battenberg.pl` analysis
+plus a handful of custom post-processing steps.
 
-cgpBattenberg does the analysis: the pipeline sequences its
-`battenberg.pl -p <stage>` calls, swaps in a faster allele counter, and adds
-the post-processing steps (an ASCAT optimal-bounds plot, subclone reordering,
-a rho/psi refit, Caveman copy-number inputs, chromosome X copy number for
-males).
-
-`nf-battenberg` is a manual fork of [`papaemmelab/toil_battenberg`][toil] at
-branch `cleanup`, commit `df113cb`, the last commit of the Toil version. It
-replaces the Toil orchestration with Nextflow and keeps the analysis stages
-unchanged.
+> **Background.** `nf-battenberg` is a manual fork of
+> [`papaemmelab/toil_battenberg`][toil] at branch `cleanup`, commit
+> `df113cb` (the last commit of the Toil version), which this repository
+> replaces with Nextflow orchestration.
 
 ## Requirements
 
@@ -24,131 +20,11 @@ unchanged.
   reference panels (`impute_info`, `impute_dir`, `thousand_genomes_loc`,
   `prob_loci`, `ignore_contigs_file`).
 
-## Run it
-
-The `--step` parameter selects one of four sub-commands: `subclones` (the
-default), `refitcn`, `forcecn`, and `finalise`. Run them in that order. Inspect
-the `subclones` plots before you run `finalise`.
-
-### Step 1: subclones
-
-```bash
-nextflow run shahcompbio/nf-battenberg -r main -profile singularity \
-    --step subclones \
-    --tumor_bam tumour.bam --normal_bam normal.bam \
-    --reference gr37.fasta --sex MALE \
-    --impute_info impute_info.txt --impute_dir impute/ \
-    --thousand_genomes_loc 1000genomesloci/ --prob_loci probloci.txt.gz \
-    --ignore_contigs_file ignored-contigs.txt \
-    --outdir out/
-```
-
-Each BAM needs its `.bai` beside it, and the reference needs its `.fai` beside
-it. `subclones` writes the copy-number profile, the `rho_and_psi` purity and
-ploidy estimate, the per-chromosome plots, and a `tmpBattenberg/` working
-directory that the later steps reuse.
-
-### Step 2: refit the copy number (optional)
-
-Run `refitcn` when the purity and ploidy solution is wrong and you can name a
-segment whose copy-number state you know. Pass the same inputs as `subclones`,
-point `--prior_outdir` at the `subclones` output, and add the segment:
-
-```bash
-nextflow run shahcompbio/nf-battenberg -r main -profile singularity \
-    --step refitcn --prior_outdir out/ --outdir out/ \
-    --tumor_bam tumour.bam --normal_bam normal.bam \
-    --reference gr37.fasta --sex MALE \
-    --impute_info impute_info.txt --impute_dir impute/ \
-    --thousand_genomes_loc 1000genomesloci/ --prob_loci probloci.txt.gz \
-    --ignore_contigs_file ignored-contigs.txt \
-    --chromosome 1 --start_position 765595 --major_allele 2 --minor_allele 3
-```
-
-`refitcn` writes a new `subclones_chr{chr}_pos{pos}_maj{maj}_min{min}/`
-directory. Run it as many times as you need. `forcecn` is the same step but
-takes `--rho` and `--psi` directly and writes `subclones_rho{rho}_psi{psi}/`.
-
-### Step 3: finalise
-
-Pass `--subclones_dir` with the solution directory you chose:
-
-```bash
-nextflow run shahcompbio/nf-battenberg -r main -profile singularity \
-    --step finalise --prior_outdir out/ --outdir out/ \
-    --tumor_bam tumour.bam --normal_bam normal.bam \
-    --reference gr37.fasta --sex MALE \
-    --impute_info impute_info.txt --impute_dir impute/ \
-    --thousand_genomes_loc 1000genomesloci/ --prob_loci probloci.txt.gz \
-    --ignore_contigs_file ignored-contigs.txt \
-    --subclones_dir out/subclones_chr1_pos765595_maj2_min3 \
-    --assembly GRCH37D5 --species HUMAN
-```
-
-`finalise` writes `{tumour}_battenberg_cn.vcf.gz`, `intermediates.tar.gz`, the
-Caveman copy-number inputs, and `CAVEMAN_NCONTAMINATION.txt`.
-
-## Profiles
-
-| Profile | Use |
-|---|---|
-| `docker` | local run with Docker |
-| `singularity` | local run with Singularity |
-| `hpc_slurm` | Slurm executor with Singularity |
-| `hpc_lsf` | LSF executor with Singularity |
-| `test` | stub inputs from `tests/data/` |
-
-## Stages
-
-Sample names come from the BAM `SM` tag, not a parameter.
-
-| Sub-command | Does |
-|---|---|
-| `subclones` | full run: allele counts, BAF/LogR, phasing, segmentation, fit, subclones |
-| `refitcn` | recompute rho/psi from a known segment, refit, re-run subclones |
-| `forcecn` | force user-supplied rho/psi, re-run subclones |
-| `finalise` | take a chosen subclones solution and produce the final CN VCF and Caveman inputs |
-
-`subclones` runs `battenberg.pl -p <stage> -index <n>` once per stage, in this
-order:
-
-| # | Stage | Scatter | Reproduces |
-|---|---|---|---|
-| 1-3 | allele count | 46 (23 chromosomes x 2 samples) | replaces cgpBattenberg's `alleleCounter` with a Nim allele counter (`ALLELE_COUNT`) |
-| 4 | `baflog` | 1 | seeds `tmpBattenberg/` (`BAFLOG`) |
-| 5-10 | `imputefromaf` through `plothaplotypes` | 23 (one per chromosome) | phasing (`IMPUTE`, or inline in `BATTENBERG_CORE` when `scatter_impute = false`) |
-| 11-14 | `combinebafs`, `segmentphased`, `fitcn`, `subclones` | 1 | fit and call (`BATTENBERG_CORE`), plus an ASCAT optimal-bounds re-plot and a subclone-column reorder (cgpBattenberg lists the lower-fraction subclone first; the pipeline swaps it) |
-
-`refitcn` and `forcecn` (`REFIT_CN`) both delete `battenberg.pl`'s
-`callsubclones` progress marker and re-run stage 14 with a new rho/psi, then
-save the result into its own `subclones_chr*/` or `subclones_rho*/` directory
-— `refitcn` computes rho/psi from the named segment, `forcecn` takes them
-directly. `finalise` (`FINALISE` then `CAVEMAN_INPUTS`) stages the chosen
-solution, sorts the segment files, tars the intermediates, runs
-`battenberg.pl -p finalise`, then writes the Caveman copy-number inputs (and,
-for a male sample, the chromosome X copy number cgpBattenberg skips).
-
-### Output contract
-
-Written into `outdir`. `tmpBattenberg/` and the `subclones_*/` solution
-directories must persist there for later steps to read back.
-
-| File | From |
-|---|---|
-| `{tumor}_subclones.txt` | `subclones` |
-| `{tumor}_rho_and_psi.txt` (`FRAC_GENOME` line: purity, ploidy) | `subclones`, `refitcn`, `forcecn` |
-| `*Tumor*.png` (+ `*_original.png`), `*Germline*.png`, `*distance.png` | `subclones` |
-| `*_subclones_chr{1..22,X,Y}.png` | `subclones` |
-| `{tumor}_battenberg_cn.vcf.gz`, `intermediates.tar.gz` | `finalise` |
-| `CAVEMAN_NCONTAMINATION.txt`, `{tumor}_caveman_{tumour,normal}_cn_input.txt` | `finalise` |
-| `subclones_original/`, `subclones_chr*/`, `subclones_rho*/` | `subclones`, `refitcn`, `forcecn` |
-
 ## Architecture
 
-The boundary is this pipeline — `main.nf`, `subworkflows/local/`,
+The boundary is this pipeline: `main.nf`, `subworkflows/local/`,
 `modules/local/`. The Isabl `BATTENBERG` app is an external actor;
-`cgpBattenberg` runs inside each process and isn't shown. Each process node is
-a black box; the preceding "Stages" section says what it does internally.
+`cgpBattenberg` runs inside each process and isn't shown.
 
 ```mermaid
 flowchart LR
@@ -182,7 +58,7 @@ flowchart LR
     tmpBattenberg[(tmpBattenberg working dir)]
 
     isabl -->|writes| params_json
-    params_json -->|step| step
+    params_json --> step
     bams --> READ_BAM_META
     bams --> ALLELE_COUNT
     refs --> BAFLOG
@@ -190,53 +66,201 @@ flowchart LR
     refs --> BATTENBERG_CORE
 
     step -->|subclones| ALLELE_COUNT
-    step -->|"refitcn or forcecn"| REFIT_CN
+    step -->|refit| REFIT_CN
     step -->|finalise| FINALISE
 
-    READ_BAM_META -->|sample names| ALLELE_COUNT
-    ALLELE_COUNT -->|allele freqs, gathered| BAFLOG
+    READ_BAM_META --> ALLELE_COUNT
+    ALLELE_COUNT --> BAFLOG
 
     BAFLOG -->|writes| tmpBattenberg
-    BAFLOG -->|mutantLogR.tab| outdir
+    BAFLOG --> outdir
     BAFLOG --> scatter
-    scatter -->|"true: per-chromosome scatter"| IMPUTE
-    scatter -->|"false: phase inside core"| BATTENBERG_CORE
+    scatter -->|scatter| IMPUTE
+    scatter -->|inline| BATTENBERG_CORE
 
     tmpBattenberg -->|reads/writes| IMPUTE
-    IMPUTE -->|gathered| BATTENBERG_CORE
+    IMPUTE --> BATTENBERG_CORE
     tmpBattenberg -->|reads/writes| BATTENBERG_CORE
-    BATTENBERG_CORE -->|"CN profile, plots, solution"| outdir
+    BATTENBERG_CORE --> outdir
 
-    tmpBattenberg -->|prior run| REFIT_CN
-    REFIT_CN -->|solution dir| outdir
-    tmpBattenberg -->|prior run| FINALISE
-    FINALISE -->|"cn.vcf.gz, intermediates"| outdir
+    tmpBattenberg -->|reads| REFIT_CN
+    REFIT_CN --> outdir
+    tmpBattenberg -->|reads| FINALISE
+    FINALISE --> outdir
     FINALISE --> CAVEMAN_INPUTS
-    CAVEMAN_INPUTS -->|caveman inputs| outdir
+    CAVEMAN_INPUTS --> outdir
 
-    tmpBattenberg -->|published| outdir
-    outdir -->|reads results by glob| isabl
+    tmpBattenberg -->|writes| outdir
+    outdir -->|reads| isabl
 ```
 
-Shapes: stadium = Nextflow process, cylinder = shared working directory,
-hexagon = external actor, parallelogram = value at the boundary, diamond =
-routing decision.
+Shapes: stadium = process, cylinder = shared working directory, hexagon =
+external actor, parallelogram = boundary value, diamond = routing decision.
 
-`scatter_impute = false` is the safe fallback: it runs stages 5-10 inside
-`BATTENBERG_CORE` instead of as a 23-way scatter. Use it if the per-chromosome
-`battenberg.pl -index N` file isolation turns out to leak across separate
-Nextflow work directories.
+**Data flows:**
 
-## Isabl contract
+- Isabl writes **`nf-params.json`**; `main.nf` reads `step` and routes to one
+  of three paths.
+- `subclones`: `READ_BAM_META` -> `ALLELE_COUNT` (x46) -> `BAFLOG` ->
+  `IMPUTE` (x23) or inline phasing -> `BATTENBERG_CORE`.
+- `refitcn` / `forcecn`: `REFIT_CN` resumes from **`tmpBattenberg/`**.
+- `finalise`: `FINALISE` resumes from **`tmpBattenberg/`**, then
+  `CAVEMAN_INPUTS`.
+- Every terminal process writes into **`outdir`**; Isabl reads results back
+  from there by glob.
+- **`tmpBattenberg/`** is the shared working directory: `BAFLOG` seeds it,
+  later steps read and write it, and it's published to `outdir` so the next
+  Isabl analysis step can resume from it.
+- `scatter_impute = false` runs phasing inside `BATTENBERG_CORE` instead of a
+  23-way scatter. It's the fallback if per-chromosome `-index` file isolation
+  leaks across work directories.
 
-The only consumer of this pipeline is the Isabl `BATTENBERG` app
-(`shahcompbio/isabl_apps`, `apps/battenberg/`). Don't change process output
-filenames, the `--step` names, or the `hpc_slurm` / `hpc_lsf` profile names
-without updating that app in lockstep. Source of truth:
-`apps/battenberg/{apps.py,constants.py,signals.py}`,
-`isabl_apps/nextflow/utils.py`, `isabl_apps/signals.py`.
+## Stages
 
-### Launch
+Sample names come from the BAM `SM` tag, not a parameter.
+
+| Sub-command | Runs |
+|---|---|
+| `subclones` | Allele counts, BAF/LogR, phasing, segmentation, fit, subclones. |
+| `refitcn` | Recompute rho/psi from a named segment. Refit and rerun subclones. |
+| `forcecn` | Force rho/psi. Refit and rerun subclones. |
+| `finalise` | Produce the final CN VCF and Caveman inputs from a chosen solution. |
+
+`subclones` runs `battenberg.pl -p <stage> -index <n>` once per stage:
+
+| # | Stage | Scatter | Process |
+|---|---|---|---|
+| 1-3 | Allele count | 46 (23 chromosomes x 2 samples) | `ALLELE_COUNT` (Nim counter, replaces cgpBattenberg's `alleleCounter`) |
+| 4 | `baflog` | 1 | `BAFLOG` (seeds `tmpBattenberg/`) |
+| 5-10 | `imputefromaf` through `plothaplotypes` | 23 (one per chromosome) | `IMPUTE`, or inline in `BATTENBERG_CORE` when `scatter_impute = false` |
+| 11-14 | `combinebafs`, `segmentphased`, `fitcn`, `subclones` | 1 | `BATTENBERG_CORE` (fit, call, ASCAT re-plot, subclone-column reorder) |
+
+- `refitcn` / `forcecn` (`REFIT_CN`): delete the `callsubclones` progress
+  marker, rerun stage 14 with a new rho/psi, save to `subclones_chr*/` or
+  `subclones_rho*/`.
+- `finalise` (`FINALISE` then `CAVEMAN_INPUTS`): stage the chosen solution,
+  sort the segment files, tar the intermediates, run
+  `battenberg.pl -p finalise`, write the Caveman inputs (plus chromosome X
+  copy number for a male sample).
+
+### Output contract
+
+Written into `outdir`. `tmpBattenberg/` and the `subclones_*/` solution
+directories must persist there for later steps to read back.
+
+| File | From |
+|---|---|
+| `{tumor}_subclones.txt` | `subclones` |
+| `{tumor}_rho_and_psi.txt` (`FRAC_GENOME` line: purity, ploidy) | `subclones`, `refitcn`, `forcecn` |
+| `*Tumor*.png` (+ `*_original.png`), `*Germline*.png`, `*distance.png` | `subclones` |
+| `*_subclones_chr{1..22,X,Y}.png` | `subclones` |
+| `{tumor}_battenberg_cn.vcf.gz`, `intermediates.tar.gz` | `finalise` |
+| `CAVEMAN_NCONTAMINATION.txt`, `{tumor}_caveman_{tumour,normal}_cn_input.txt` | `finalise` |
+| `subclones_original/`, `subclones_chr*/`, `subclones_rho*/` | `subclones`, `refitcn`, `forcecn` |
+
+## Running locally
+
+The `--step` parameter selects one of four sub-commands: `subclones` (the
+default), `refitcn`, `forcecn`, and `finalise`. Run them in that order.
+Inspect the `subclones` plots before you run `finalise`.
+
+### Profiles
+
+| Profile | Use |
+|---|---|
+| `docker` | Local run with Docker. |
+| `singularity` | Local run with Singularity. |
+| `hpc_slurm` | Slurm executor with Singularity. |
+| `hpc_lsf` | LSF executor with Singularity. |
+| `test` | Stub inputs from `tests/data/`. |
+
+### subclones
+
+Required parameters:
+
+- **`--tumor_bam`, `--normal_bam`**: indexed WGS BAMs (`.bai` beside each).
+- **`--reference`**: GRCh37d5 FASTA (`.fai` beside it).
+- **`--sex`**: `MALE` or `FEMALE`.
+- **`--impute_info`, `--impute_dir`, `--thousand_genomes_loc`,
+  `--prob_loci`, `--ignore_contigs_file`**: the five Battenberg reference
+  panels.
+- **`--outdir`**: output directory (created if missing).
+
+```bash
+nextflow run shahcompbio/nf-battenberg -r main -profile singularity \
+    --step subclones \
+    --tumor_bam tumour.bam --normal_bam normal.bam \
+    --reference gr37.fasta --sex MALE \
+    --impute_info impute_info.txt --impute_dir impute/ \
+    --thousand_genomes_loc 1000genomesloci/ --prob_loci probloci.txt.gz \
+    --ignore_contigs_file ignored-contigs.txt \
+    --outdir out/
+```
+
+`subclones` writes the copy-number profile, the `rho_and_psi` purity and
+ploidy estimate, the per-chromosome plots, and a `tmpBattenberg/` working
+directory that the later steps reuse.
+
+### refitcn and forcecn (optional)
+
+Same common inputs as `subclones`, plus:
+
+- **`--prior_outdir`**: the `subclones` output directory to resume from.
+- **`--chromosome`, `--start_position`, `--major_allele`,
+  `--minor_allele`**: a segment with a known copy-number state (`refitcn`).
+- or **`--rho`, `--psi`**: a forced purity and ploidy (`forcecn`).
+
+Run `refitcn` when the purity and ploidy solution is wrong and you can name a
+segment whose copy-number state you know:
+
+```bash
+nextflow run shahcompbio/nf-battenberg -r main -profile singularity \
+    --step refitcn --prior_outdir out/ --outdir out/ \
+    --tumor_bam tumour.bam --normal_bam normal.bam \
+    --reference gr37.fasta --sex MALE \
+    --impute_info impute_info.txt --impute_dir impute/ \
+    --thousand_genomes_loc 1000genomesloci/ --prob_loci probloci.txt.gz \
+    --ignore_contigs_file ignored-contigs.txt \
+    --chromosome 1 --start_position 765595 --major_allele 2 --minor_allele 3
+```
+
+`refitcn` writes a new `subclones_chr{chr}_pos{pos}_maj{maj}_min{min}/`
+directory. Run it as many times as you need. `forcecn` is the same step but
+takes `--rho` and `--psi` directly and writes `subclones_rho{rho}_psi{psi}/`.
+
+### finalise
+
+Same common inputs as `subclones`, plus:
+
+- **`--prior_outdir`**: the `subclones` output directory.
+- **`--subclones_dir`**: the solution directory you chose to finalise.
+- **`--assembly`, `--species`**: `GRCH37D5`, `HUMAN`.
+
+```bash
+nextflow run shahcompbio/nf-battenberg -r main -profile singularity \
+    --step finalise --prior_outdir out/ --outdir out/ \
+    --tumor_bam tumour.bam --normal_bam normal.bam \
+    --reference gr37.fasta --sex MALE \
+    --impute_info impute_info.txt --impute_dir impute/ \
+    --thousand_genomes_loc 1000genomesloci/ --prob_loci probloci.txt.gz \
+    --ignore_contigs_file ignored-contigs.txt \
+    --subclones_dir out/subclones_chr1_pos765595_maj2_min3 \
+    --assembly GRCH37D5 --species HUMAN
+```
+
+`finalise` writes `{tumour}_battenberg_cn.vcf.gz`, `intermediates.tar.gz`, the
+Caveman copy-number inputs, and `CAVEMAN_NCONTAMINATION.txt`.
+
+## Isabl Integration
+
+> **Contract.** This section is a strict interface spec between
+> `nf-battenberg` and the Isabl `BATTENBERG` app
+> (`shahcompbio/isabl_apps`, `apps/battenberg/`). Changing a process output
+> filename, a `--step` name, or a profile name requires updating that app in
+> lockstep. Source of truth: `apps/battenberg/{apps.py,constants.py,signals.py}`,
+> `isabl_apps/nextflow/utils.py`, `isabl_apps/signals.py`.
+
+### Launch sequence
 
 `BattenbergGRCh37.get_command()` calls `create_nextflow_script()`, which
 writes `<storage_url>/.script.sh`:
@@ -253,44 +277,54 @@ nextflow run <nf_battenberg> \
 rm -rf .nextflow* <nf_workdir>
 ```
 
-`<nf_battenberg>` and `<nf_battenberg_revision>` come from the app's
-`application_settings`, patched per client from `clients.py`. Target:
-`shahcompbio/nf-battenberg` at `main`. The `-config` file Isabl injects
-defines only `iris` and `test` profiles, so **this repo's `nextflow.config`
-must keep defining `hpc_slurm` and `hpc_lsf`** or `-profile hpc_slurm` fails.
+- `<nf_battenberg>` and `<nf_battenberg_revision>` come from the app's
+  `application_settings`, patched per client from `clients.py`. Target:
+  `shahcompbio/nf-battenberg` at `main`.
+- The `-config` file Isabl injects defines only `iris` and `test` profiles.
+  **This repo's `nextflow.config` must keep defining `hpc_slurm` and
+  `hpc_lsf`**, or `-profile hpc_slurm` fails.
+- The pipeline gets only file paths and scalars: no Isabl API access, no
+  Isabl objects.
 
-### Params in: `nf-params.json`
+### Parameter mapping (`nf-params.json`)
 
-Always: `step`, `outdir` (`analysis.storage_url`, pre-created), `tumor_bam`,
-`normal_bam` (Isabl-registered indexed BAMs; each BAM's `.bai` sits beside it,
-not passed separately), `reference` (its `.fai` sits beside it),
-`ignore_contigs_file`, `prob_loci`, `thousand_genomes_loc`, `impute_info`,
-`impute_dir`, `sex`.
+| Parameter | Steps | Description |
+|---|---|---|
+| `step` | all | `subclones` \| `refitcn` \| `forcecn` \| `finalise` |
+| `outdir` | all | `analysis.storage_url`, pre-created |
+| `tumor_bam`, `normal_bam` | all | Isabl-registered indexed BAMs; `.bai` sits beside each |
+| `reference` | all | GRCh37d5 FASTA; `.fai` sits beside it |
+| `ignore_contigs_file`, `prob_loci`, `thousand_genomes_loc`, `impute_info`, `impute_dir` | all | the five reference panels |
+| `sex` | all | `MALE` \| `FEMALE` |
+| `prior_outdir` | refitcn, forcecn, finalise | = `outdir`; resume from the prior `tmpBattenberg/` |
+| `chromosome`, `start_position`, `major_allele`, `minor_allele` | refitcn | the named segment |
+| `rho`, `psi` | forcecn | forced purity and ploidy |
+| `species`, `assembly`, `subclones_dir` | finalise | `HUMAN`, `GRCH37D5`, the chosen solution directory |
 
-Step-specific: `refitcn` / `forcecn` / `finalise` add `prior_outdir` (=
-`outdir`, so the pipeline resumes from the `tmpBattenberg/` already there).
-`refitcn` adds `chromosome`, `start_position`, `major_allele`, `minor_allele`.
-`forcecn` adds `rho`, `psi`. `finalise` adds `species`, `assembly`,
-`subclones_dir`.
+### Output contract
 
-The pipeline gets only file paths and scalars: no Isabl API access, no Isabl
-objects.
+Same table as [Stages -> Output contract](#output-contract). Isabl's
+`get_analysis_results` resolves every result key by glob. There's no
+`pattern:` fallback, so a missing file fails the analysis at status-patch
+time.
 
 ### Status and signals
 
-`get_after_completion_status` returns `FINISHED` only for `finalise`; every
-other step returns `IN_PROGRESS`, since a human reviews the subclones plots
-before `finalise` runs. `get_analysis_results` resolves every result key by glob (no
-`pattern:` fallback) and tolerates a missing `rho_and_psi.txt` as a partial,
-still-`IN_PROGRESS` result. `get_command` refuses to re-run `subclones` if it
-already produced a result, unless `--force`.
+- `get_after_completion_status` returns `FINISHED` only for `finalise`;
+  every other step returns `IN_PROGRESS`, since a human reviews the
+  subclones plots before `finalise` runs.
+- `get_analysis_results` tolerates a missing `rho_and_psi.txt` as a partial,
+  still-`IN_PROGRESS` result.
+- `get_command` refuses to rerun `subclones` if it already produced a
+  result, unless `--force`.
+- On success, `isabl_apps/signals.py` launches `BrassGRCh37` and
+  `CavemanGRCh37` on the same pair; Caveman reads the three `caveman_*` /
+  `NCONTAMINATION` outputs.
+- On failure, `apps/battenberg/signals.py` resets the analysis to
+  `BattenbergGRCh37`, so a restart begins at `subclones`, never
+  mid-pipeline.
 
-On success, `isabl_apps/signals.py` launches `BrassGRCh37` and `CavemanGRCh37`
-on the same pair; Caveman reads the three `caveman_*` / `NCONTAMINATION`
-outputs. On failure, `apps/battenberg/signals.py` resets the analysis to
-`BattenbergGRCh37` so a restart begins at `subclones`, never mid-pipeline.
-
-## Develop
+## Developer notes
 
 ```bash
 export JAVA_HOME="$HOME/.sdkman/candidates/java/21-tem"   # non-interactive shells
@@ -301,17 +335,16 @@ nextflow run . -stub -profile test --step subclones    # dry run each step
 pytest tests/test_bin.py                                 # bin/ self-checks
 ```
 
-The dev machine can't run real cgpBattenberg. It needs an amd64 host, the
-100 GB container, the reference panels, and test BAMs. Validate a release on
-the cluster against a known sample; the Toil reference implementation is
-`git log toil-upstream/cleanup`, or `papaemmelab/toil_battenberg` on GitHub.
-
-The Nim allele-counter binaries in `assets/` are x86-64 ELF binaries. They run
-only inside the amd64 cgpBattenberg container; rebuild them from
-`assets/*.nim` for another architecture.
-
-Commit messages: one line, [Conventional Commits][conventional-commits], scope
-from `SCOPES.md`.
+- The dev machine can't run real cgpBattenberg: it needs an amd64 host, the
+  100 GB container, the reference panels, and test BAMs. Validate a release
+  on the cluster against a known sample.
+- The Toil reference implementation: `git log toil-upstream/cleanup`, or
+  `papaemmelab/toil_battenberg` on GitHub.
+- The Nim allele-counter binaries in `assets/` are x86-64 ELF binaries. They
+  run only inside the amd64 cgpBattenberg container; rebuild them from
+  `assets/*.nim` for another architecture.
+- Commit messages: one line, [Conventional Commits][conventional-commits],
+  scope from `SCOPES.md`.
 
 [battenberg]: https://github.com/cancerit/cgpBattenberg/releases/tag/1.4.0
 [toil]: https://github.com/papaemmelab/toil_battenberg
