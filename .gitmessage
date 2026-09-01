@@ -1,9 +1,0 @@
-# <type>(<scope>): <summary>
-
-# One line only. No body, no footer, no trailers.
-# type:  feat fix docs style refactor perf test chore ci build
-# scope: one from SCOPES.md, or omit if the change crosses several
-# summary: imperative, lowercase, no trailing period
-
-# Example
-# feat(subclones): scatter the allele counter per chromosome
