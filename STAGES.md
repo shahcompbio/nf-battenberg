@@ -1,9 +1,11 @@
 # Battenberg pipeline — stage specification
 
-The contract the Nextflow pipeline (branch `nextflow`) implements. Derived from
-`toil_battenberg/jobs.py`, `toil_battenberg/commands.py:run_toil`, and
-`toil_battenberg/options.py`. When this document and the code disagree, the
-code wins — update this document in the same edit.
+The contract the Nextflow pipeline implements. Derived from the Toil reference
+implementation — `toil_battenberg/jobs.py`, `toil_battenberg/commands.py:run_toil`,
+and `toil_battenberg/options.py` in `papaemmelab/toil_battenberg` at the fork
+commit `df113cb` (see the root commit and the `toil-upstream` remote). When this
+document and the code disagree, the code wins — update this document in the same
+edit.
 
 ## What the pipeline does
 
