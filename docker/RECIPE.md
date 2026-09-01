@@ -23,8 +23,9 @@ reproducing a 2016 Sanger stack:
   host is dead; pre-stage a working `cpanm` (`cpanminus` apt package, or
   `https://cpanmin.us/`) and neutralise those lines
 
-None of this can be validated on the dev machine (arm64, no Docker daemon), so
-it is documented rather than shipped untested.
+The default build (`FROM papaemmelab/docker-cgp:v1.1` as `CGP_IMAGE`) is built
+and smoke-tested (`docker buildx build --target test`); this from-source path
+is not.
 
 ## Components and pinned versions
 
@@ -36,7 +37,14 @@ it is documented rather than shipped untested.
 | cgpBattenberg | `1.4.0` | `github.com/cancerit/cgpBattenberg` — `cpanm Archive::Extract@0.80 DB_File@1.827` first, then `./setup.sh $OPT`. Installs into `$OPT=/opt/bundle`; the share `.R` scripts land at `$OPT/lib/perl5/auto/share/module/Sanger-CGP-Battenberg-Implement/battenberg/` (the `path_battenberg` default in `nextflow.config`) |
 | impute2 | `v2.3.2` | `impute_v2.3.2_x86_64_static.tgz` from `mathgen.stats.ox.ac.uk` (flaky — mirror it); copy `impute2` to `$OPT/bin` |
 
-## R packages (into `$OPT/R-lib`, pinned via `devtools::install_version`)
+## R packages (into R's default site library, pinned via `devtools::install_version`)
+
+`papaemmelab/docker-cgp:v1.1` installs these into
+`/usr/local/lib/R/site-library` (R 3.2.3, the same R xenial's `r-base-core`
+still provides); `.libPaths()[1]` picks them up with no `R_LIBS` set. It also
+writes `/opt/bundle/.Rprofile` containing `library(methods)` — `Rscript` on
+R 3.2 needs `methods` loaded explicitly (`R_PROFILE_USER` points at it).
+
 
 CRAN: `RColorBrewer 1.1-2`, `VGAM 1.0-2`, `poweRlaw 0.60.3`, `stringr 1.2.0`,
 `readr 1.1.1`, `ggplot2 2.2.1`, `doParallel 1.0.10`, `gridExtra 2.2.1`,

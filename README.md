@@ -344,9 +344,13 @@ docker buildx build --target prod --platform=linux/amd64 \
 ```
 
 It copies the cgpBattenberg 1.4.0 toolchain out of a known-good image
-(`papaemmelab/docker-cgp:v1.1`) onto a clean single-purpose base and adds the
-Python that `bin/*.py` needs. `docker/RECIPE.md` records the from-source
-recipe, for dropping that build-time dependency later.
+(`papaemmelab/docker-cgp:v1.1`, ~3.5 GB, seven CGP pipelines) onto a clean
+single-purpose base and adds the Python that `bin/*.py` needs. The result is
+about 360 MB.
+`docker buildx build --target test` builds it and runs a smoke check
+(`battenberg.pl`, `impute2`, `samtools`, `Rscript`, the `copynumber` R
+package, `pandas`). `docker/RECIPE.md` records the from-source recipe, for
+dropping the build-time dependency on `papaemmelab/docker-cgp` later.
 
 Why not build 1.4.0 from source now: it's a 2016-era Sanger stack (Ubuntu
 16.04, perl 5.18.4, samtools 0.1.20) with no upstream Dockerfile. cgpBattenberg
