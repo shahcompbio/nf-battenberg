@@ -9,7 +9,8 @@ results*/
 # tests/mini: SAM sources regenerate from generate.py; the .bam is committed
 tests/mini/*.sam
 tests/mini/_tmp.bam
-tests/mini/out/
+tests/mini/out*/
+tests/mini/prior/
 
 # Python
 __pycache__/

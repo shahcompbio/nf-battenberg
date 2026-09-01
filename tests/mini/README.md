@@ -8,13 +8,17 @@ phasing, segmentation, and the fit. The whole tree is about 7 MB; the two
 
 ## What it is
 
-- 23 chromosomes `chr1`..`chr23` (`chr23` stands in for X), 30 kb each,
-  seeded-random sequence.
+- 23 chromosomes, 30 kb each, seeded-random sequence. Panel files are named
+  `_chr1`..`_chr23` after the pipeline's scatter index, but their *contents*
+  name chromosomes `1`..`22` then `X` — ASCAT's `ascat.loadData` matches rows
+  against `c(1:22, "X")` and `split_genome` spins forever on the empty table
+  otherwise (`chrom_label` in `generate.py`).
 - 30 SNPs per chromosome at fixed positions (500, 1500, ... 29500). Every
   other SNP is heterozygous in the normal sample.
 - A tumour/normal pair, 20 reads per SNP, 100 bp, single-end. The tumour
-  has a copy-number gain on `chr2` (+30% depth, BAF ~0.33/0.67) and a loss
-  on `chr5` (-40% depth, BAF ~0.2/0.8).
+  has a copy-number gain on chr2 (+30% depth, BAF ~0.33/0.67) and a loss
+  on chr5 (-40% depth, BAF ~0.2/0.8). Both propagate to differential
+  copy-number calls in `tumour_subclones.txt`.
 - The five Battenberg reference panels, matched to the SNP set.
 
 ## Layout
@@ -24,7 +28,7 @@ phasing, segmentation, and the fit. The whole tree is about 7 MB; the two
 | `reference.fa` (`.fai` after build) | FASTA, 60-col, 23 records |
 | `tumour.bam`, `normal.bam` (+ `.bai`) | coordinate-sorted, `SM:tumour` / `SM:normal` |
 | `tumour.sam`, `normal.sam` | the plain-text sources for the BAMs |
-| `1000genomesloci/1000genomesloci2012_chr{1..23}.txt` | `<chrom>\t<pos>`, no header |
+| `1000genomesloci/1000genomesloci2012_chr{1..23}.txt` | `<chrom>\t<pos>`, no header; chrom is `1`..`22`/`X` |
 | `1000genomesloci/1000genomesAlleles2012_chr{1..23}.txt` | `position\ta0\ta1`, header, a0/a1 in 1..4 |
 | `impute/impute_info.txt` | 7 columns, tab, no header |
 | `impute/chr{1..23}.legend` | `id position a0 a1`, space, header |
@@ -47,16 +51,20 @@ step.
 
 ## Running
 
+The `mini` profile in `nextflow.config` wires every path, sets
+`process.container = 'nf-battenberg:prod'`, and runs Docker under
+`--platform=linux/amd64` (so it works on an Apple-silicon laptop):
+
 ```bash
-nextflow run . -profile docker --step subclones \
-    --tumor_bam tests/mini/tumour.bam --normal_bam tests/mini/normal.bam \
-    --reference tests/mini/reference.fa --sex FEMALE \
-    --impute_info tests/mini/impute/impute_info.txt \
-    --impute_dir tests/mini/impute/ \
-    --thousand_genomes_loc tests/mini/1000genomesloci/ \
-    --prob_loci tests/mini/probloci.txt.gz \
-    --ignore_contigs_file tests/mini/ignored-contigs.txt \
-    --outdir tests/mini/out/
+nextflow run . -profile mini --step subclones
+```
+
+For `finalise` / `refitcn` / `forcecn`, point `--prior_outdir` at a completed
+`subclones` output tree (which carries `tmpBattenberg/` and the solution dir):
+
+```bash
+nextflow run . -profile mini --step forcecn \
+    --prior_outdir tests/mini/out --rho 0.5 --psi 3.0 --outdir tests/mini/out_forcecn
 ```
 
 The `impute_info.txt` PAR flag is 1 on every row, so `--sex MALE` also keeps
@@ -64,9 +72,25 @@ all 23 chromosomes.
 
 ## Validated reach
 
-- `assets/label_position_by_index` and `assets/allele_count` (the Nim
-  counters) run against `tumour.bam` / `normal.bam` in the image and produce
-  the expected per-SNP counts, including the `chr2` gain and `chr5` loss.
-- `python3 tests/mini/generate.py --self-check` passes.
-- `bash tests/mini/build.sh` builds and indexes both BAMs.
-- Full `subclones` pipeline: TODO — filled in by the integration run.
+Run in `nf-battenberg:prod` under amd64 emulation; the whole `subclones` step
+finishes in ~90 s.
+
+| Step | Reach |
+|------|-------|
+| `subclones` | **full, real** — `battenberg.pl` through every stage (allelecount → baflog → impute2 phasing → combine → segment → fitcn → subclones), real ASCAT R, real `impute2`, real subclones caller. chr2 shows a CN gain (ntot ~7.6, 5+3), chr5 a loss (ntot ~0.4) in `tumour_subclones.txt`. |
+| `forcecn` | **full, real** — re-runs `battenberg.pl -p subclones` with forced rho/psi; chr2 refits to 3+2. |
+| `refitcn` | **full, real** — recomputes rho/psi via `assets/ascat.R` + `FitCopyNumber.R`, re-runs subclones; chr2 refits to 2+1. |
+| `finalise` | reaches real `battenberg.pl -p finalise`; fails inside `battenberg_CN_to_VCF.pl` (`VCFCNConverter.pm`: uninitialised `$start_allele`) on the degenerate synthetic CN calls. Needs a tumour with realistic allelic imbalance to go further. |
+
+Also: the Nim counters (`assets/label_position_by_index`, `assets/allele_count`)
+produce the expected per-SNP counts; `generate.py --self-check` passes;
+`build.sh` builds and indexes both BAMs.
+
+An `nf-test` wrapper for the `subclones` run lives at
+`tests/integration/mini.nf.test` with its own `nf-test.config` — the default
+`nf-test test` does not see that directory, so it is skipped. Run it with the
+image built:
+
+```bash
+nf-test test --config tests/integration/nf-test.config
+```

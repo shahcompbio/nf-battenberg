@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """Generate a tiny synthetic dataset for a real nf-battenberg subclones run.
 
-The ``subclones`` step scatters over chromosomes ``1..23`` (``chr23`` is X),
-so this builds 23 short chromosomes with a few SNPs each, a tumour and normal
-read pair, and the five Battenberg reference panels. The tumour carries a
-copy-number gain on ``chr2`` and a loss on ``chr5``.
+The ``subclones`` step scatters over chromosomes ``1..23``, so this builds 23
+short chromosomes with a few SNPs each, a tumour and normal read pair, and the
+five Battenberg reference panels. Panel files are named ``_chr1``..``_chr23``
+after the scatter index, but their contents name chromosomes ``1``..``22`` then
+``X`` (see ``chrom_label``). The tumour carries a copy-number gain on chr2 and
+a loss on chr5.
 
 Run from anywhere. The script writes every file next to itself, under
 ``tests/mini/``. Build the FASTA and BAM indexes afterwards with
@@ -51,6 +53,17 @@ class Snp:
     ref: str
     alt: str
     het: bool
+
+
+def chrom_label(chrom: int) -> str:
+    """Chromosome name as it appears in file *contents*: ``1``..``22`` then ``X``.
+
+    cgpBattenberg names the panel files ``_chr1``..``_chr23`` after the scatter
+    index, but ASCAT (``ascat.loadData``) matches row contents against
+    ``c(1:22, "X")`` and ``split_genome`` spins forever on the resulting
+    zero-row table, so ``chr23`` must read ``X`` inside every data file.
+    """
+    return "X" if chrom == 23 else str(chrom)
 
 
 def random_bases(rng: random.Random, count: int) -> str:
@@ -104,7 +117,7 @@ def write_fasta(path: Path, reference: Mapping[int, str]) -> None:
     """Write the reference as FASTA with 60-base lines."""
     with path.open("w") as handle:
         for chrom in CHROMS:
-            handle.write(f">chr{chrom}\n")
+            handle.write(f">{chrom_label(chrom)}\n")
             seq = reference[chrom]
             for start in range(0, len(seq), FASTA_WIDTH):
                 handle.write(seq[start : start + FASTA_WIDTH] + "\n")
@@ -131,7 +144,7 @@ def sam_read_lines(
         read = window[:SNP_OFFSET] + base + window[SNP_OFFSET + 1 :]
         fields = [
             f"r{chrom}_{snp.pos}_{k}", "16" if k % 2 else "0",
-            f"chr{chrom}", str(start), "60", "100M",
+            chrom_label(chrom), str(start), "60", "100M",
             "*", "0", "0", read, "I" * READ_LEN, "RG:Z:mini",
         ]
         lines.append("\t".join(fields))
@@ -149,7 +162,7 @@ def write_sam(
     with path.open("w") as handle:
         handle.write("@HD\tVN:1.0\tSO:coordinate\n")
         for chrom in CHROMS:
-            handle.write(f"@SQ\tSN:chr{chrom}\tLN:{CHROM_LEN}\n")
+            handle.write(f"@SQ\tSN:{chrom_label(chrom)}\tLN:{CHROM_LEN}\n")
         handle.write(f"@RG\tID:mini\tSM:{sample}\tPL:ILLUMINA\tLB:mini\n")
         for chrom in CHROMS:
             seq = reference[chrom]
@@ -166,7 +179,7 @@ def write_sam(
 def write_loci(directory: Path, snps: Mapping[int, Sequence[Snp]]) -> None:
     """Write the 1000 Genomes loci files: ``<chrom>\\t<pos>``, no header."""
     for chrom in CHROMS:
-        rows = [f"chr{chrom}\t{snp.pos}" for snp in snps[chrom]]
+        rows = [f"{chrom_label(chrom)}\t{snp.pos}" for snp in snps[chrom]]
         path = directory / f"1000genomesloci2012_chr{chrom}.txt"
         path.write_text("\n".join(rows) + "\n")
 
@@ -197,7 +210,8 @@ def write_impute_panel(
     for chrom in CHROMS:
         legend = ["id position a0 a1"]
         legend += [
-            f"chr{chrom}:{s.pos} {s.pos} {s.ref} {s.alt}" for s in snps[chrom]
+            f"{chrom_label(chrom)}:{s.pos} {s.pos} {s.ref} {s.alt}"
+            for s in snps[chrom]
         ]
         (directory / f"chr{chrom}.legend").write_text("\n".join(legend) + "\n")
 
@@ -237,8 +251,9 @@ def write_impute_info(path: Path) -> None:
 
 def write_probloci(path: Path) -> None:
     """Write a gzipped problem-loci table with no row that matches the data."""
-    with gzip.open(path, "wt") as handle:
-        handle.write("Chr\tPos\n99\t1\n")
+    # mtime=0 so regeneration is byte-identical, not just content-identical.
+    with gzip.GzipFile(path, "wb", mtime=0) as handle:
+        handle.write(b"Chr\tPos\n99\t1\n")
 
 
 def generate() -> None:
@@ -271,6 +286,7 @@ def _self_check() -> None:
     snps = build_snps(reference)
 
     assert all(len(s) == CHROM_LEN for s in reference.values())
+    assert [chrom_label(c) for c in (1, 22, 23)] == ["1", "22", "X"]
 
     # A heterozygous SNP puts the alt base at read offset 50 in about half
     # the reads. A homozygous-reference SNP never does.
