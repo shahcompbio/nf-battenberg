@@ -22,80 +22,24 @@ plus a handful of custom post-processing steps.
 
 ## Architecture
 
-The boundary is this pipeline: `main.nf`, `subworkflows/local/`,
-`modules/local/`. The Isabl `BATTENBERG` app is an external actor;
-`cgpBattenberg` runs inside each process and isn't shown.
+The pipeline is the boundary: `main.nf`, `subworkflows/local/`,
+`modules/local/`. The Isabl `BATTENBERG` app sits outside it. The app writes
+`nf-params.json` and reads `outdir` back. `cgpBattenberg` runs inside most
+processes, so the map leaves it out.
 
-```mermaid
-flowchart LR
-    %% boundary: sources=params_json,bams,refs sinks=outdir
+![nf-battenberg pipeline metro map](docs/pipeline.svg)
 
-    isabl{{Isabl BATTENBERG app}}
-    params_json[/nf-params.json/]
-    bams[/tumour + normal BAM + bai/]
-    refs[/reference + 5 Battenberg panels/]
-    outdir[/outdir/]
+Each colored line is one `--step` sub-command. The three lines share
+`READ_BAM_META`, then each runs its own chain of processes and writes to
+`outdir`. `subclones` seeds `tmpBattenberg/`; `refitcn`, `forcecn`, and
+`finalise` read it back.
 
-    subgraph mainnf ["main.nf"]
-        step{step?}
-    end
+`docs/pipeline.mmd` holds the [nf-metro][nf-metro] source. Regenerate the SVG
+after an edit:
 
-    subgraph subclonesnf ["subworkflows/local/subclones.nf"]
-        scatter{scatter_impute?}
-    end
-
-    subgraph modules ["modules/local"]
-        READ_BAM_META([READ_BAM_META])
-        ALLELE_COUNT([ALLELE_COUNT x46])
-        BAFLOG([BAFLOG])
-        IMPUTE([IMPUTE x23])
-        BATTENBERG_CORE([BATTENBERG_CORE])
-        REFIT_CN([REFIT_CN])
-        FINALISE([FINALISE])
-        CAVEMAN_INPUTS([CAVEMAN_INPUTS])
-    end
-
-    tmpBattenberg[(tmpBattenberg working dir)]
-
-    isabl -->|writes| params_json
-    params_json --> step
-    bams --> READ_BAM_META
-    bams --> ALLELE_COUNT
-    refs --> BAFLOG
-    refs --> IMPUTE
-    refs --> BATTENBERG_CORE
-
-    step -->|subclones| ALLELE_COUNT
-    step -->|refit| REFIT_CN
-    step -->|finalise| FINALISE
-
-    READ_BAM_META --> ALLELE_COUNT
-    ALLELE_COUNT --> BAFLOG
-
-    BAFLOG -->|writes| tmpBattenberg
-    BAFLOG --> outdir
-    BAFLOG --> scatter
-    scatter -->|scatter| IMPUTE
-    scatter -->|inline| BATTENBERG_CORE
-
-    tmpBattenberg -->|reads/writes| IMPUTE
-    IMPUTE --> BATTENBERG_CORE
-    tmpBattenberg -->|reads/writes| BATTENBERG_CORE
-    BATTENBERG_CORE --> outdir
-
-    tmpBattenberg -->|reads| REFIT_CN
-    REFIT_CN --> outdir
-    tmpBattenberg -->|reads| FINALISE
-    FINALISE --> outdir
-    FINALISE --> CAVEMAN_INPUTS
-    CAVEMAN_INPUTS --> outdir
-
-    tmpBattenberg -->|writes| outdir
-    outdir -->|reads| isabl
+```bash
+pipx run nf-metro render docs/pipeline.mmd -o docs/pipeline.svg --embed-font
 ```
-
-Shapes: stadium = process, cylinder = shared working directory, hexagon =
-external actor, parallelogram = boundary value, diamond = routing decision.
 
 **Data flows:**
 
@@ -348,4 +292,5 @@ pytest tests/test_bin.py                                 # bin/ self-checks
 
 [battenberg]: https://github.com/cancerit/cgpBattenberg/releases/tag/1.4.0
 [toil]: https://github.com/papaemmelab/toil_battenberg
+[nf-metro]: https://github.com/seqeralabs/nf-metro
 [conventional-commits]: https://www.conventionalcommits.org/

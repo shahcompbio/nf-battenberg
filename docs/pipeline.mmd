@@ -1,0 +1,67 @@
+%%metro title: nf-battenberg
+%%metro caption: nf-metro render docs/pipeline.mmd -o docs/pipeline.svg --embed-font
+%%metro legend: bl
+%%metro line: subclones | subclones (default full run) | #0570b0
+%%metro line: refit | refitcn / forcecn | #d95f02
+%%metro line: finalise | finalise | #7570b3
+%%metro files: bams_in | BAM | tumour + normal
+%%metro file: params_in | JSON | nf-params.json
+%%metro file: refs_in | FASTA | reference + 5 panels
+%%metro dir: tmp_out | tmpBattenberg/ | seeded here
+%%metro dir: tmp_r | tmpBattenberg/ | prior step
+%%metro dir: tmp_f | tmpBattenberg/ | prior step
+%%metro dir: out_s | outdir
+%%metro dir: out_r | outdir
+%%metro dir: out_f | outdir
+%%metro off_track: refs_in, tmp_out, tmp_r, tmp_f
+%%metro grid: setup | 0,1
+%%metro grid: subclones_wf | 1,0
+%%metro grid: refit_wf | 1,1
+%%metro grid: finalise_wf | 1,2
+
+graph LR
+    subgraph setup [Setup]
+        params_in[ ]
+        bams_in[ ]
+        read_meta[READ_BAM_META]
+        params_in -->|subclones,refit,finalise| read_meta
+        bams_in -->|subclones,refit,finalise| read_meta
+    end
+
+    subgraph subclones_wf [subclones]
+        refs_in[ ]
+        allele_count[ALLELE_COUNT x46]
+        baflog[BAFLOG]
+        impute[IMPUTE x23]
+        battenberg_core[BATTENBERG_\nCORE]
+        tmp_out[ ]
+        out_s[ ]
+        refs_in -->|subclones| allele_count
+        allele_count -->|subclones| baflog
+        baflog -->|subclones| impute
+        impute -->|subclones| battenberg_core
+        baflog -->|subclones| tmp_out
+        battenberg_core -->|subclones| out_s
+    end
+
+    subgraph refit_wf [refitcn / forcecn]
+        tmp_r[ ]
+        refit_cn[REFIT_CN]
+        out_r[ ]
+        tmp_r -->|refit| refit_cn
+        refit_cn -->|refit| out_r
+    end
+
+    subgraph finalise_wf [finalise]
+        tmp_f[ ]
+        finalise_p[FINALISE]
+        caveman_inputs[CAVEMAN_INPUTS]
+        out_f[ ]
+        tmp_f -->|finalise| finalise_p
+        finalise_p -->|finalise| caveman_inputs
+        caveman_inputs -->|finalise| out_f
+    end
+
+    read_meta -->|subclones| allele_count
+    read_meta -->|refit| refit_cn
+    read_meta -->|finalise| finalise_p
