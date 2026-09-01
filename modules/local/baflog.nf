@@ -23,7 +23,7 @@ process BAFLOG {
     output:
     tuple val(tumor_name), val(normal_name), path('tmpBattenberg', type: 'dir'), emit: workdir
     path "${tumor_name}_mutantLogR.tab", emit: mutant_logr
-    tuple val("${task.process}"), val('battenberg'), eval('battenberg.pl -version 2>&1 | tail -n1'), topic: versions
+    tuple val("${task.process}"), val('battenberg'), eval('battenberg_version.pl 2>&1 | sed -n "s/^Version: //p"'), topic: versions
 
     script:
     def male_flag = is_male ? '-is-male' : ''

@@ -9,7 +9,7 @@ process READ_BAM_META {
 
     output:
     tuple env('TUMOR_NAME'), env('NORMAL_NAME'), emit: names
-    tuple val("${task.process}"), val('samtools'), eval('samtools --version | head -n1 | cut -d" " -f2'), topic: versions
+    tuple val("${task.process}"), val('samtools'), eval('(samtools 2>&1 || true) | sed -n "s/^Version: //p" | cut -d" " -f1'), topic: versions
 
     script:
     """
