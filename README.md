@@ -23,25 +23,39 @@ plus a handful of custom post-processing steps.
 ## Architecture
 
 The pipeline is the boundary: `main.nf`, `subworkflows/local/`,
-`modules/local/`. The Isabl `BATTENBERG` app sits outside it. The app writes
-`nf-params.json` and reads `outdir` back. `cgpBattenberg` runs inside most
-processes, so the map leaves it out.
+`modules/local/`. The Isabl `BATTENBERG` app sits outside it, writing
+`nf-params.json` and reading `outdir` back. `cgpBattenberg` runs inside most
+processes, so the diagrams leave it out. Two views:
 
-![nf-battenberg pipeline metro map](docs/pipeline.png)
+### Sub-command routes
 
-Each colored line is one `--step` sub-command. The three lines share
-`READ_BAM_META`, then each runs its own chain of processes and writes to
-`outdir`. `subclones` seeds `tmpBattenberg/`; `refitcn`, `forcecn`, and
-`finalise` read it back.
+![nf-battenberg metro map](docs/pipeline.png)
 
-`docs/pipeline.mmd` is the [nf-metro][nf-metro] source. `docs/pipeline.svg`
-is the render; `docs/pipeline.png` is what this page embeds. Regenerate both
-after an edit:
+Each colored line is one `--step` sub-command. The three share `READ_BAM_META`,
+then run their own process chains into `outdir`. `subclones` seeds
+`tmpBattenberg/`; `refitcn`, `forcecn`, and `finalise` read it back.
+
+### Data-flow graph
+
+![nf-battenberg data-flow graph](docs/dag.png)
+
+The process dependency graph. `main.nf` routes on `step`; `scatter_impute`
+picks the 23-way `IMPUTE` scatter or inline phasing; `tmpBattenberg/` is the
+shared working directory every core process reads and writes.
+
+### Regenerating the diagrams
+
+`docs/pipeline.mmd` is the [nf-metro][nf-metro] source for the metro map;
+`docs/dag.mmd` is the Mermaid source for the data-flow graph. Each renders to
+a committed `.svg` and the `.png` this page embeds:
 
 ```bash
 pipx run nf-metro render docs/pipeline.mmd -o docs/pipeline.svg \
     --mode light --no-dark-mode-css --no-chrome-css --embed-font
 npx @resvg/resvg-js-cli --fit-width 1778 docs/pipeline.svg docs/pipeline.png
+
+npx @mermaid-js/mermaid-cli -i docs/dag.mmd -o docs/dag.svg -b white
+npx @mermaid-js/mermaid-cli -i docs/dag.mmd -o docs/dag.png -b white -s 2
 ```
 
 **Data flows:**
