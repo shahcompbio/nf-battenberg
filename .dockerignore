@@ -1,0 +1,5 @@
+# The image only needs assets/ (minus the Nim sources). Keep the whole rest
+# of the context — .git, work/, tests/, BAM fixtures — out of the build.
+*
+!assets/
+assets/*.nim
