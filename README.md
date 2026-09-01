@@ -37,25 +37,74 @@ then run their own process chains into `outdir`. `subclones` seeds
 
 ### Data-flow graph
 
-![nf-battenberg data-flow graph](docs/dag.png)
-
 The process dependency graph. `main.nf` routes on `step`; `scatter_impute`
 picks the 23-way `IMPUTE` scatter or inline phasing; `tmpBattenberg/` is the
 shared working directory every core process reads and writes.
 
-### Regenerating the diagrams
+```mermaid
+flowchart LR
+    isabl["Isabl BATTENBERG app<br/>writes params, reads outdir"]
+    params["nf-params.json"]
+    bams["tumour + normal BAM"]
+    refs["reference + 5 panels"]
+    outdir["outdir"]
 
-`docs/pipeline.mmd` is the [nf-metro][nf-metro] source for the metro map;
-`docs/dag.mmd` is the Mermaid source for the data-flow graph. Each renders to
-a committed `.svg` and the `.png` this page embeds:
+    step{"step?"}
+    scatter{"scatter_impute?"}
+
+    read["READ_BAM_META"]
+    ac["ALLELE_COUNT x46"]
+    baf["BAFLOG"]
+    imp["IMPUTE x23"]
+    core["BATTENBERG_CORE"]
+    refit["REFIT_CN"]
+    fin["FINALISE"]
+    cav["CAVEMAN_INPUTS"]
+
+    tmp[("tmpBattenberg/")]
+
+    isabl --> params
+    params --> step
+    bams --> read
+    bams --> ac
+    refs --> baf
+    refs --> imp
+    refs --> core
+
+    step -->|subclones| ac
+    step -->|refit| refit
+    step -->|finalise| fin
+
+    read --> ac
+    ac --> baf
+    baf --> tmp
+    baf --> scatter
+    scatter -->|yes| imp
+    scatter -->|no| core
+    tmp --> imp
+    imp --> core
+    tmp --> core
+    core --> outdir
+
+    tmp --> refit
+    refit --> outdir
+    tmp --> fin
+    fin --> outdir
+    fin --> cav
+    cav --> outdir
+    tmp --> outdir
+```
+
+### Regenerating the metro map
+
+`docs/pipeline.mmd` is the [nf-metro][nf-metro] source. It renders to a
+committed `.svg` and the `.png` this page embeds. The data-flow graph is
+inline Mermaid; edit that block in place.
 
 ```bash
 pipx run nf-metro render docs/pipeline.mmd -o docs/pipeline.svg \
     --mode light --no-dark-mode-css --no-chrome-css --embed-font
 npx @resvg/resvg-js-cli --fit-width 1778 docs/pipeline.svg docs/pipeline.png
-
-npx @mermaid-js/mermaid-cli -i docs/dag.mmd -o docs/dag.svg -b white
-npx @mermaid-js/mermaid-cli -i docs/dag.mmd -o docs/dag.png -b white -s 2
 ```
 
 **Data flows:**
