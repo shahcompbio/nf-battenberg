@@ -49,11 +49,11 @@ process FINALISE {
 
     battenberg.pl -p finalise -index 1 -outdir . \
         -tumbam ${tumor_bam} -normbam ${normal_bam} \
-        -reference ${reference}.fai \
-        -prob-loci ${prob_loci} \
-        -ignore-contigs-file ${ignore_contigs_file} \
-        -thousand-genomes-loc ${thousand_genomes_loc} \
-        -impute-info ${impute_info} ${male_flag} \
+        -reference \$(pwd)/${reference_fai} \
+        -prob-loci \$(pwd)/${prob_loci} \
+        -ignore-contigs-file \$(pwd)/${ignore_contigs_file} \
+        -thousand-genomes-loc \$(pwd)/${thousand_genomes_loc} \
+        -impute-info \$(pwd)/${impute_info} ${male_flag} \
         -protocol WGS -assembly ${assembly} -species ${species} -platform ${platform}
 
     cp tmpBattenberg/${tumor_name}_battenberg_cn.vcf.gz . 2>/dev/null || cp tmpBattenberg/*_battenberg_cn.vcf.gz .

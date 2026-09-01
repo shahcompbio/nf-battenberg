@@ -36,11 +36,11 @@ process IMPUTE {
     for stage in ${stages.join(' ')}; do
         battenberg.pl -p \$stage -index ${chrom} -outdir . \
             -tumbam ${tumor_bam} -normbam ${normal_bam} \
-            -reference ${reference}.fai \
-            -prob-loci ${prob_loci} \
-            -ignore-contigs-file ${ignore_contigs_file} \
-            -thousand-genomes-loc ${thousand_genomes_loc} \
-            -impute-info ${impute_info} ${male_flag}
+            -reference \$(pwd)/${reference_fai} \
+            -prob-loci \$(pwd)/${prob_loci} \
+            -ignore-contigs-file \$(pwd)/${ignore_contigs_file} \
+            -thousand-genomes-loc \$(pwd)/${thousand_genomes_loc} \
+            -impute-info \$(pwd)/${impute_info} ${male_flag}
     done
 
     # Files new or changed relative to the staged input.

@@ -33,7 +33,7 @@ process REFIT_CN {
     script:
     def a = refit_args
     def male_flag = is_male ? '-is-male' : ''
-    def refs = "-tumbam ${tumor_bam} -normbam ${normal_bam} -reference ${reference}.fai -prob-loci ${prob_loci} -ignore-contigs-file ${ignore_contigs_file} -thousand-genomes-loc ${thousand_genomes_loc} -impute-info ${impute_info} ${male_flag}"
+    def refs = "-tumbam ${tumor_bam} -normbam ${normal_bam} -reference \$(pwd)/${reference_fai} -prob-loci \$(pwd)/${prob_loci} -ignore-contigs-file \$(pwd)/${ignore_contigs_file} -thousand-genomes-loc \$(pwd)/${thousand_genomes_loc} -impute-info \$(pwd)/${impute_info} ${male_flag}"
     def refit_step = mode == 'refitcn'
         ? """RHO_PSI=\$(python3 ${rho_psi_script} compute tmpBattenberg/${tumor_name}_subclones.txt ${a.chromosome} ${a.start_position} ${a.major_allele} ${a.minor_allele})
     ( cd tmpBattenberg && Rscript --vanilla ${path_battenberg}/FitCopyNumber.R ${path_battenberg} ${tumor_name} ${tumor_name}_ 0 1 0.51 1 1.6 4.8 0.1 0.63 \$(echo "\$RHO_PSI" | cut -f1) \$(echo "\$RHO_PSI" | cut -f2) )"""

@@ -38,13 +38,15 @@ process BAFLOG {
         i=\$((i + 1))
     done
 
+    # battenberg.pl runs its R scripts from a subdirectory, so every path it
+    # forwards must be absolute.
     battenberg.pl -p baflog -index 1 -outdir . \
         -tumbam ${tumor_bam} -normbam ${normal_bam} \
-        -reference ${reference}.fai \
-        -prob-loci ${prob_loci} \
-        -ignore-contigs-file ${ignore_contigs_file} \
-        -thousand-genomes-loc ${thousand_genomes_loc} \
-        -impute-info ${impute_info} ${male_flag}
+        -reference \$(pwd)/${reference_fai} \
+        -prob-loci \$(pwd)/${prob_loci} \
+        -ignore-contigs-file \$(pwd)/${ignore_contigs_file} \
+        -thousand-genomes-loc \$(pwd)/${thousand_genomes_loc} \
+        -impute-info \$(pwd)/${impute_info} ${male_flag}
 
     ln -f tmpBattenberg/${tumor_name}_mutantLogR.tab ${tumor_name}_mutantLogR.tab
 

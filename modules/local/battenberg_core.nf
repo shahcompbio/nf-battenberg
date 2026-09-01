@@ -29,7 +29,7 @@ process BATTENBERG_CORE {
 
     script:
     def male_flag = is_male ? '-is-male' : ''
-    def refs = "-tumbam ${tumor_bam} -normbam ${normal_bam} -reference ${reference}.fai -prob-loci ${prob_loci} -ignore-contigs-file ${ignore_contigs_file} -thousand-genomes-loc ${thousand_genomes_loc} -impute-info ${impute_info} ${male_flag}"
+    def refs = "-tumbam ${tumor_bam} -normbam ${normal_bam} -reference \$(pwd)/${reference_fai} -prob-loci \$(pwd)/${prob_loci} -ignore-contigs-file \$(pwd)/${ignore_contigs_file} -thousand-genomes-loc \$(pwd)/${thousand_genomes_loc} -impute-info \$(pwd)/${impute_info} ${male_flag}"
     def impute_block = run_impute_here
         ? 'for stage in imputefromaf impute combineimpute haplotypebafs cleanuppostbaf plothaplotypes; do for c in $(seq 1 23); do bb $stage $c; done; done'
         : 'cp -rL chrom_files/*/. tmpBattenberg/ 2>/dev/null || true'
