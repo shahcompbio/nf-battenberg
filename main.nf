@@ -1,5 +1,5 @@
 // cgpBattenberg WGS copy-number pipeline. Ports toil_battenberg.
-// See STAGES.md for the stage specification.
+// See README.md for the stage specification.
 
 include { SUBCLONES    } from './subworkflows/local/subclones.nf'
 include { REFIT        } from './subworkflows/local/refit.nf'

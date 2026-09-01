@@ -14,6 +14,6 @@ scope. Add a scope here when a new architectural boundary appears.
 - `nextflow`: the Nextflow pipeline — `main.nf`, `modules/`, `subworkflows/`, `nextflow.config`.
 - `assets`: bundled R scripts and compiled binaries.
 - `docker`: the container image.
-- `docs`: `README.md`, `STAGES.md`, `CLAUDE.md`, and other documentation.
+- `docs`: `README.md`, `CLAUDE.md`, and other documentation.
 - `tests`: the test suite.
 - `ci`: continuous-integration configuration.
