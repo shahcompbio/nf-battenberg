@@ -339,8 +339,8 @@ nextflow run . -profile mini --step subclones                        # ~90 s und
 nf-test test --config tests/integration/nf-test.config               # the same run, asserted
 ```
 
-`subclones`, `forcecn`, and `refitcn` complete for real — real `battenberg.pl`,
-`impute2`, and ASCAT R, with chr2/chr5 landing differential copy-number calls.
+`subclones`, `forcecn`, and `refitcn` run the real `battenberg.pl`, `impute2`,
+and ASCAT R, and they land differential copy-number calls on chr2 and chr5.
 `finalise` reaches `battenberg_CN_to_VCF.pl` and then needs a sample with
 realistic allelic imbalance. See `tests/mini/README.md`. A cluster run against
 a known real sample is still the only check of call accuracy.

@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """Generate a tiny synthetic dataset for a real nf-battenberg subclones run.
 
-The ``subclones`` step scatters over chromosomes ``1..23``, so this builds 23
-short chromosomes with a few SNPs each, a tumour and normal read pair, and the
-five Battenberg reference panels. Panel files are named ``_chr1``..``_chr23``
-after the scatter index, but their contents name chromosomes ``1``..``22`` then
-``X`` (see ``chrom_label``). The tumour carries a copy-number gain on chr2 and
-a loss on chr5.
+The ``subclones`` step scatters over chromosomes ``1..23``. This script
+builds 23 short chromosomes with a few SNPs each. It also writes a
+tumour and normal read pair and the five Battenberg reference panels.
+Panel files are named ``_chr1`` to ``_chr23`` after the scatter index.
+Their contents name the chromosomes ``1`` to ``22`` and then ``X``
+(see ``chrom_label``). The tumour carries a copy-number gain on
+chromosome 2. It carries a copy-number loss on chromosome 5.
 
 Run from anywhere. The script writes every file next to itself, under
 ``tests/mini/``. Build the FASTA and BAM indexes afterwards with
@@ -56,12 +57,13 @@ class Snp:
 
 
 def chrom_label(chrom: int) -> str:
-    """Chromosome name as it appears in file *contents*: ``1``..``22`` then ``X``.
+    """Return the chromosome name to write inside the data files.
 
-    cgpBattenberg names the panel files ``_chr1``..``_chr23`` after the scatter
-    index, but ASCAT (``ascat.loadData``) matches row contents against
-    ``c(1:22, "X")`` and ``split_genome`` spins forever on the resulting
-    zero-row table, so ``chr23`` must read ``X`` inside every data file.
+    cgpBattenberg names the panel files ``_chr1`` to ``_chr23`` after
+    the scatter index. ASCAT matches rows against ``c(1:22, "X")``.
+    Chromosome 23 must therefore read ``X`` in every data file. A
+    numeric ``23`` gives ASCAT an empty table. ``split_genome`` then
+    does not terminate.
     """
     return "X" if chrom == 23 else str(chrom)
 
@@ -251,8 +253,8 @@ def write_impute_info(path: Path) -> None:
 
 def write_probloci(path: Path) -> None:
     """Write a gzipped problem-loci table with no row that matches the data."""
-    # mtime=0 so regeneration is byte-identical, not just content-identical.
-    with gzip.GzipFile(path, "wb", mtime=0) as handle:
+    # Force the gzip mtime to 0 so every run writes an identical file.
+    with gzip.GzipFile(filename=path, mode="wb", mtime=0) as handle:
         handle.write(b"Chr\tPos\n99\t1\n")
 
 

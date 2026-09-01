@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Concatenate per-bucket allele-count files into one per-chromosome file.
 
-The allele-count step splits the loci of one chromosome into buckets and
+The allele-count step splits the loci of one chromosome into buckets. It
 counts each bucket in a separate task. This script joins the bucket outputs
 back together in bucket-number order (``counts.1.txt`` before
 ``counts.10.txt``).
