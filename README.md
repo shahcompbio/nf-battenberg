@@ -27,18 +27,21 @@ The pipeline is the boundary: `main.nf`, `subworkflows/local/`,
 `nf-params.json` and reads `outdir` back. `cgpBattenberg` runs inside most
 processes, so the map leaves it out.
 
-![nf-battenberg pipeline metro map](docs/pipeline.svg)
+![nf-battenberg pipeline metro map](docs/pipeline.png)
 
 Each colored line is one `--step` sub-command. The three lines share
 `READ_BAM_META`, then each runs its own chain of processes and writes to
 `outdir`. `subclones` seeds `tmpBattenberg/`; `refitcn`, `forcecn`, and
 `finalise` read it back.
 
-`docs/pipeline.mmd` holds the [nf-metro][nf-metro] source. Regenerate the SVG
+`docs/pipeline.mmd` is the [nf-metro][nf-metro] source. `docs/pipeline.svg`
+is the render; `docs/pipeline.png` is what this page embeds. Regenerate both
 after an edit:
 
 ```bash
-pipx run nf-metro render docs/pipeline.mmd -o docs/pipeline.svg --embed-font
+pipx run nf-metro render docs/pipeline.mmd -o docs/pipeline.svg \
+    --mode light --no-dark-mode-css --no-chrome-css --embed-font
+npx @resvg/resvg-js-cli --fit-width 1778 docs/pipeline.svg docs/pipeline.png
 ```
 
 **Data flows:**
