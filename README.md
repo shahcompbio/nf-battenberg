@@ -20,7 +20,10 @@ copy-number inputs, and chromosome X copy number for male samples.
   for `bin/*.py`. See [Container](#container).
 - A GRCh37d5 reference FASTA with its `.fai` index, and the five Battenberg
   reference panels: `impute_info`, `impute_dir`, `thousand_genomes_loc`,
-  `prob_loci`, `ignore_contigs_file`.
+  `prob_loci`, `ignore_contigs_file`. Pass `--refdir <dir>` to take all five
+  from one bundle by their conventional names (`impute/impute_info.txt`,
+  `impute/`, `1000genomesloci/`, `probloci.txt.gz`, `ignored-contigs.txt`), or
+  pass any panel flag to override its bundled default.
 
 ## Architecture
 
@@ -137,6 +140,7 @@ directories stay there too, so a later step can resume from them.
 | `{tumor}_rho_and_psi.txt` (the `FRAC_GENOME` line holds purity, ploidy) | `subclones`, `refitcn`, `forcecn` |
 | `*Tumor*.png` (and `*_original.png`), `*Germline*.png`, `*distance.png` | `subclones` |
 | `*_subclones_chr{1..22,X,Y}.png` | `subclones` |
+| `{tumor}_genomewide_cn.png` (also in each `subclones_*/`) | `subclones`, `refitcn`, `forcecn` |
 | `{tumor}_battenberg_cn.vcf.gz`, `intermediates.tar.gz` | `finalise` |
 | `CAVEMAN_NCONTAMINATION.txt`, `{tumor}_caveman_{tumour,normal}_cn_input.txt` | `finalise` |
 | `subclones_original/`, `subclones_chr*/`, `subclones_rho*/` | `subclones`, `refitcn`, `forcecn` |
@@ -283,7 +287,8 @@ nextflow run <repo> \
 | `outdir` | all | the analysis directory, already created |
 | `tumor_bam`, `normal_bam` | all | registered indexed BAMs; the `.bai` is alongside each |
 | `reference` | all | the GRCh37d5 FASTA; the `.fai` is alongside it |
-| `ignore_contigs_file`, `prob_loci`, `thousand_genomes_loc`, `impute_info`, `impute_dir` | all | the five reference panels |
+| `refdir` | all | the Battenberg panel bundle directory; the five panels below default to conventional paths inside it |
+| `ignore_contigs_file`, `prob_loci`, `thousand_genomes_loc`, `impute_info`, `impute_dir` | all | the five reference panels; each overrides its `refdir`-derived default when set |
 | `sex` | all | `MALE` \| `FEMALE` |
 | `prior_outdir` | `refitcn`, `forcecn`, `finalise` | equals `outdir`; the `tmpBattenberg/` to resume from |
 | `chromosome`, `start_position`, `major_allele`, `minor_allele` | `refitcn` | the named segment |

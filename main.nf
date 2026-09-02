@@ -12,6 +12,14 @@ def required(name, value) {
     return value
 }
 
+// A reference panel: the explicit --<name> wins; otherwise it is <refdir>/<rel>.
+def panel(name, rel) {
+    return params[name]
+        ?: (params.refdir
+            ? "${params.refdir}/${rel}"
+            : error("Missing --${name}. Set it, or set --refdir."))
+}
+
 workflow {
     main:
     // --- common inputs, shared by every step ---
@@ -29,10 +37,10 @@ workflow {
             file("${params.reference}.fai"),
         )
     )
-    prob_loci            = file(required('prob_loci', params.prob_loci))
-    ignore_contigs_file  = file(required('ignore_contigs_file', params.ignore_contigs_file))
-    thousand_genomes_loc = file(required('thousand_genomes_loc', params.thousand_genomes_loc))
-    impute_info          = file(required('impute_info', params.impute_info))
+    prob_loci            = file(panel('prob_loci', 'probloci.txt.gz'))
+    ignore_contigs_file  = file(panel('ignore_contigs_file', 'ignored-contigs.txt'))
+    thousand_genomes_loc = file(panel('thousand_genomes_loc', '1000genomesloci'))
+    impute_info          = file(panel('impute_info', 'impute/impute_info.txt'))
     is_male              = required('sex', params.sex).toString().toUpperCase() == 'MALE'
     // a --flag on the command line arrives as a string, so "false" is truthy
     scatter_impute       = "${params.scatter_impute}".toLowerCase() !in ['false', '0', 'no']
@@ -46,6 +54,7 @@ workflow {
         calc_chrx_cn           : file("${asset_dir}/calc_chrX_cn.R"),
         allele_gather          : file("${bin_dir}/allele_gather.py"),
         reorder_subclones      : file("${bin_dir}/reorder_subclones.py"),
+        plot_genomewide_cn     : file("${bin_dir}/plot_genomewide_cn.py"),
         rho_psi                : file("${bin_dir}/rho_psi.py"),
         caveman_cn_inputs      : file("${bin_dir}/caveman_cn_inputs.py"),
     ]
@@ -71,7 +80,7 @@ workflow {
             ignore_contigs_file,
             thousand_genomes_loc,
             impute_info,
-            file(required('impute_dir', params.impute_dir)),
+            file(panel('impute_dir', 'impute')),
             is_male,
             scatter_impute,
             assets,
