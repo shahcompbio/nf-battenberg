@@ -25,6 +25,7 @@ process REFIT_CN {
     path rho_psi_script
     path ascat_r
     path reorder_subclones
+    path plot_genomewide_cn
 
     output:
     tuple val(tumor_name), val(normal_name), path('tmpBattenberg', type: 'dir'), emit: workdir
@@ -56,15 +57,17 @@ process REFIT_CN {
     python3 ${reorder_subclones} tmpBattenberg/${tumor_name}_subclones.txt tmpBattenberg/${tumor_name}_subclones.reordered.txt
     mv tmpBattenberg/${tumor_name}_subclones.reordered.txt tmpBattenberg/${tumor_name}_subclones.txt
 
+    python3 ${plot_genomewide_cn} tmpBattenberg/${tumor_name}_subclones.txt --label "${solution_dir}"
+
     mkdir "${solution_dir}"
-    cp tmpBattenberg/*_subclones_*.png tmpBattenberg/*_rho_and_psi.txt tmpBattenberg/*_subclones.txt "${solution_dir}/"
+    cp tmpBattenberg/*_subclones_*.png tmpBattenberg/*_genomewide_cn.png tmpBattenberg/*_rho_and_psi.txt tmpBattenberg/*_subclones.txt "${solution_dir}/"
     """
 
     stub:
     """
     cp -rL tmpBattenberg_in tmpBattenberg
-    touch tmpBattenberg/${tumor_name}_subclones.txt tmpBattenberg/${tumor_name}_rho_and_psi.txt tmpBattenberg/${tumor_name}_subclones_chr1.png
+    touch tmpBattenberg/${tumor_name}_subclones.txt tmpBattenberg/${tumor_name}_rho_and_psi.txt tmpBattenberg/${tumor_name}_subclones_chr1.png tmpBattenberg/${tumor_name}_genomewide_cn.png
     mkdir "${solution_dir}"
-    cp tmpBattenberg/${tumor_name}_subclones.txt tmpBattenberg/${tumor_name}_rho_and_psi.txt tmpBattenberg/${tumor_name}_subclones_chr1.png "${solution_dir}/"
+    cp tmpBattenberg/${tumor_name}_subclones.txt tmpBattenberg/${tumor_name}_rho_and_psi.txt tmpBattenberg/${tumor_name}_subclones_chr1.png tmpBattenberg/${tumor_name}_genomewide_cn.png "${solution_dir}/"
     """
 }

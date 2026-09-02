@@ -19,6 +19,7 @@ process BATTENBERG_CORE {
     val run_impute_here
     path ascat_r
     path reorder_subclones
+    path plot_genomewide_cn
 
     output:
     tuple val(tumor_name), val(normal_name), path('tmpBattenberg', type: 'dir'), emit: workdir
@@ -60,9 +61,12 @@ process BATTENBERG_CORE {
         tmpBattenberg/${tumor_name}_subclones.reordered.txt
     mv tmpBattenberg/${tumor_name}_subclones.reordered.txt tmpBattenberg/${tumor_name}_subclones.txt
 
+    python3 ${plot_genomewide_cn} \
+        tmpBattenberg/${tumor_name}_subclones.txt --label subclones_original
+
     # subclones_original/ = the SUBCLONES_PATTERNS from tmpBattenberg
     mkdir subclones_original
-    cp tmpBattenberg/*_subclones_*.png tmpBattenberg/*_rho_and_psi.txt tmpBattenberg/*_subclones.txt subclones_original/
+    cp tmpBattenberg/*_subclones_*.png tmpBattenberg/*_genomewide_cn.png tmpBattenberg/*_rho_and_psi.txt tmpBattenberg/*_subclones.txt subclones_original/
 
     cp tmpBattenberg/${tumor_name}_subclones.txt .
     cp tmpBattenberg/${tumor_name}_rho_and_psi.txt .
@@ -73,9 +77,9 @@ process BATTENBERG_CORE {
     """
     cp -rL tmpBattenberg_base tmpBattenberg
     touch tmpBattenberg/${tumor_name}_subclones.txt tmpBattenberg/${tumor_name}_rho_and_psi.txt
-    touch tmpBattenberg/${tumor_name}_subclones_chr1.png
+    touch tmpBattenberg/${tumor_name}_subclones_chr1.png tmpBattenberg/${tumor_name}_genomewide_cn.png
     mkdir subclones_original
-    cp tmpBattenberg/${tumor_name}_subclones.txt tmpBattenberg/${tumor_name}_rho_and_psi.txt tmpBattenberg/${tumor_name}_subclones_chr1.png subclones_original/
+    cp tmpBattenberg/${tumor_name}_subclones.txt tmpBattenberg/${tumor_name}_rho_and_psi.txt tmpBattenberg/${tumor_name}_subclones_chr1.png tmpBattenberg/${tumor_name}_genomewide_cn.png subclones_original/
     cp tmpBattenberg/${tumor_name}_subclones.txt tmpBattenberg/${tumor_name}_rho_and_psi.txt .
     touch ${tumor_name}_Tumor.png
     """

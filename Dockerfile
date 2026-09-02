@@ -59,16 +59,19 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
 
 # Python for bin/*.py (they need >= 3.7; xenial ships nothing usable). uv's
 # standalone build targets glibc 2.17, so it runs on xenial's 2.23 — but the
-# wheels must too: pandas/numpy past ~2.2/2.1 ship manylinux_2_28 only, so pin
-# to the last releases with manylinux2014 (glibc 2.17) wheels.
+# wheels must too: pandas/numpy/matplotlib past ~2.2/2.1/3.8 ship
+# manylinux_2_28 only, so pin to the last releases with manylinux2014
+# (glibc 2.17) wheels.
 ARG PANDAS_VERSION=2.1.4
 ARG NUMPY_VERSION=1.26.4
+ARG MATPLOTLIB_VERSION=3.7.5
 COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
 ARG PYTHON_VERSION
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv venv --python "${PYTHON_VERSION}" /opt/py \
  && uv pip install --python /opt/py/bin/python --only-binary=:all: \
-      "pandas==${PANDAS_VERSION}" "numpy==${NUMPY_VERSION}"
+      "pandas==${PANDAS_VERSION}" "numpy==${NUMPY_VERSION}" \
+      "matplotlib==${MATPLOTLIB_VERSION}"
 
 # The cgpBattenberg 1.4.0 toolchain:
 #  - /opt/bundle          perl libs, battenberg.pl, samtools, impute2, the .R scripts
@@ -106,4 +109,4 @@ RUN for c in battenberg.pl impute2 samtools Rscript python3; do command -v "$c";
  && battenberg_version.pl \
  && perl -c "$(command -v battenberg.pl)" \
  && Rscript -e 'library(copynumber); library(readr); library(ggplot2)' \
- && python3 -c 'import pandas; print("pandas", pandas.__version__)'
+ && python3 -c 'import pandas, matplotlib; print("pandas", pandas.__version__, "matplotlib", matplotlib.__version__)'

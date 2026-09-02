@@ -15,7 +15,7 @@ workflow SUBCLONES {
     impute_dir
     is_male
     scatter_impute
-    assets                  // map: label_position_by_index, allele_count, allele_gather, ascat_r, reorder_subclones
+    assets                  // map: label_position_by_index, allele_count, allele_gather, ascat_r, reorder_subclones, plot_genomewide_cn
 
     main:
     names = READ_BAM_META(bams).names
@@ -85,6 +85,7 @@ workflow SUBCLONES {
         !scatter_impute,
         assets.ascat_r,
         assets.reorder_subclones,
+        assets.plot_genomewide_cn,
     )
 
     emit:

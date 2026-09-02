@@ -22,3 +22,6 @@ __pycache__/
 
 # Claude Code agent worktrees
 .claude/worktrees/
+
+# matplotlib font cache (MPLCONFIGDIR fallback)
+fontlist-v*.json

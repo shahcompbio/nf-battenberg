@@ -36,6 +36,7 @@ nextflow_pipeline {
             assert path("$outputDir/tumour_rho_and_psi.txt").exists()
             assert path("$outputDir/tumour_mutantLogR.tab").exists()
             assert path("$outputDir/subclones_original").exists()
+            assert path("$outputDir/subclones_original/tumour_genomewide_cn.png").exists()
             assert path("$outputDir/tmpBattenberg").exists()
         }
     }

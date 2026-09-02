@@ -14,7 +14,7 @@ workflow REFIT {
     mode                    // 'refitcn' | 'forcecn'
     refit_args              // map
     prior_workdir           // path to the tmpBattenberg/ of a prior subclones run
-    assets                  // map: rho_psi, ascat_r, reorder_subclones
+    assets                  // map: rho_psi, ascat_r, reorder_subclones, plot_genomewide_cn
 
     main:
     names = READ_BAM_META(bams).names
@@ -41,6 +41,7 @@ workflow REFIT {
         assets.rho_psi,
         assets.ascat_r,
         assets.reorder_subclones,
+        assets.plot_genomewide_cn,
     )
 
     emit:
