@@ -248,9 +248,13 @@ caller.
 The following are a contract with that app. Change one and the app breaks
 until someone updates it to match:
 
-- any output filename in the [Output contract](#output-contract)
+- any output filename in the [Output contract](#output-contract), including
+  the per-solution `*_genomewide_cn.png`
 - the `--step` values
 - the `hpc_slurm` and `hpc_lsf` profile names
+- the panel layout under `--refdir` (`impute/impute_info.txt`, `impute/`,
+  `1000genomesloci/`, `probloci.txt.gz`, `ignored-contigs.txt`); the app
+  passes only the bundle directory
 
 Source of truth on the app side:
 `apps/battenberg/{apps.py,constants.py,signals.py}`,
@@ -261,7 +265,7 @@ Source of truth on the app side:
 `get_command()` writes a shell script that runs:
 
 ```bash
-export NXF_WORK=<work dir>
+export NXF_WORK=<analysis dir>/work
 nextflow run <repo> \
     -config <analysis dir>/nextflow.config \
     -revision <branch, tag, or commit> \
