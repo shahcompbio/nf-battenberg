@@ -35,7 +35,8 @@ def default_output(subclones: Path) -> Path:
             f"subclones file '{subclones}' must end with '{_SUFFIX}'. Pass a "
             "solution's subclones.txt file."
         )
-    return subclones.with_name(subclones.name[: -len(_SUFFIX)] + "_genomewide_cn.png")
+    stem = subclones.name[: -len(_SUFFIX)]
+    return subclones.with_name(f"{stem}_genomewide_cn.png")
 
 
 def plot_genomewide_cn(
@@ -43,12 +44,10 @@ def plot_genomewide_cn(
 ) -> None:
     """Write the genome-wide copy-number plot for one solution.
 
-    :param subclones: A solution's ``*_subclones.txt`` file.
-    :param output: The PNG path to write.
     :param label: A second title line naming the solution. Defaults to the
         name of the directory that holds `subclones`.
     """
-    # the container runs as a home-less UID; keep matplotlib's cache local.
+    # The container runs as a home-less UID. Keep the matplotlib cache local.
     os.environ.setdefault("MPLCONFIGDIR", os.getcwd())
     import matplotlib
 
