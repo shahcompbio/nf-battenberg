@@ -75,6 +75,11 @@ def compute_rho_psi(
         by zero, rho falls outside ``[0, 1]``, or psi is negative. Each case
         means the chosen segment or allele counts do not fit. Pick different
         values.
+
+    The Isabl ``BATTENBERG`` app mirrors this in
+    ``apps/battenberg/utils.py:compute_rho_psi`` to reject bad ``refitcn``
+    parameters before dispatch. Keep the two in step; a shared known-value
+    test pins both.
     """
     if major_allele < 0 or minor_allele < 0:
         raise ValueError(
