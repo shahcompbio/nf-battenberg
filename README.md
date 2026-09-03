@@ -334,12 +334,23 @@ run:
 There is no `patch-settings` step. Every setting the app needs is a default in
 `apps/battenberg/apps.py`, so the app runs with an empty settings row.
 
-One exception, once per client, when you upgrade from `1.5.0` as it shipped
-before this change: the stored row still holds `nf_profile`,
-`nf_battenberg_sif` and `battenberg_refdir`, and Isabl refuses a stored key the
-app no longer declares. Clear the row with
-`isabl-apps patch-settings -c <client> --app battenberg`. It reports no changes
-on every later run.
+**Upgrading from an earlier `1.5.0`?** Clear the stored row once per client.
+Isabl rejects a stored key the app no longer declares, and a row written before
+this change still holds `nf_profile`, `nf_battenberg_sif` and
+`battenberg_refdir`. Leave it and the app stops with
+`Got unexpected setting 'nf_profile' for 'App Settings'`. A fresh client starts
+empty and skips this, as does a later `VERSION`.
+
+```bash
+python -c "
+from isabl_apps.apps import BattenbergGRCh37
+BattenbergGRCh37().patch_application_settings()
+"
+```
+
+`patch_application_settings` replaces a client's settings dict rather than
+updating it, so calling it with no arguments empties the row. That is the point
+here. It needs an administrator account.
 
 To deploy a new pipeline revision: check it out in the clone, rebuild the
 matching `.sif`, put it in place, edit `process.container` in
