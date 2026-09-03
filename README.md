@@ -305,12 +305,19 @@ run:
 
    The simplest fix, when the bundle is already on shared storage, is to store
    the path as a setting. A stored value overrides the registry default, and
-   `--app battenberg` merges rather than replaces, so it survives later patches:
+   `--app battenberg` merges rather than replaces, so it survives later patches.
+
+   `patch_application_settings` **replaces** this client's settings dict, so
+   always read the stored values back and pass them through. Passing only the
+   one key drops every other setting:
 
    ```python
    from isabl_apps import apps
-   apps.BattenbergGRCh37().patch_application_settings(
-       battenberg_refdir="<ref>/homo_sapiens/GRCh37d5/battenberg",
+
+   app = apps.BattenbergGRCh37()
+   stored = app.application.settings.get(app.client_id) or {}
+   app.patch_application_settings(
+       **{**stored, "battenberg_refdir": "<ref>/homo_sapiens/GRCh37d5/battenberg"}
    )
    ```
 
