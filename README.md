@@ -290,13 +290,46 @@ run:
    `BATTENBERG` to the client's `INSTALLED_APPLICATIONS` in the Isabl API. That
    is a database action, not a repo change. `isabl_apps` must be importable in
    the environment where `isabl` runs.
-2. **Register the reference data on the GRCh37 assembly**
-   (`isabl` reference-data commands, one time):
-   - `genome_fasta`: the GRCh37d5 FASTA with its `.fai`. Most installs already
-     have this one; `conpair`, `bwa_mem`, and others use it.
-   - `battenberg_grch37d5`: the Battenberg panel bundle directory
-     (`<ref>/homo_sapiens/GRCh37d5/battenberg`, holding `impute/`,
-     `1000genomesloci/`, `probloci.txt.gz`, `ignored-contigs.txt`).
+2. **Point the app at the reference data.** The app resolves `reference` and
+   `battenberg_refdir` from the assembly's reference-data registry. See what the
+   assembly already has:
+
+   ```bash
+   isabl get-reference GRCh37 --resources
+   ```
+
+   `genome_fasta` is normally registered already — `conpair`, `bwa_mem` and
+   others use it. `battenberg_grch37d5`, the panel bundle directory (see
+   [Requirements](#requirements) for its contents), normally is not. Without it
+   the app fails with `Missing required setting: 'battenberg_refdir'`.
+
+   The simplest fix, when the bundle is already on shared storage, is to store
+   the path as a setting. A stored value overrides the registry default, and
+   `--app battenberg` merges rather than replaces, so it survives later patches:
+
+   ```python
+   from isabl_apps import apps
+   apps.BattenbergGRCh37().patch_application_settings(
+       battenberg_refdir="<ref>/homo_sapiens/GRCh37d5/battenberg",
+   )
+   ```
+
+   To register it on the assembly instead, so any app can resolve the key:
+
+   ```bash
+   isabl import-reference-data \
+       --identifier GRCh37 \
+       --data-id battenberg_grch37d5 \
+       --data-src <ref>/homo_sapiens/GRCh37d5/battenberg \
+       --symlink \
+       --description "Battenberg GRCh37d5 panels"
+   ```
+
+   **Pass `--symlink`.** Without it the command *moves* `--data-src` into the
+   assembly's storage, which relocates a shared bundle out from under every
+   other consumer. It records that destination as the URL rather than the path
+   you passed, refuses to overwrite an existing `--data-id`, and requires an
+   administrator account.
 3. **Place the Singularity image** at the app's `nf_battenberg_sif` path,
    `/data1/shahs3/isabl_data_lake/software/sifs/wgs/nf-battenberg-1.5.0.sif`
    (see [Container](#container)).
