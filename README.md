@@ -144,6 +144,7 @@ directories stay there too, so a later step can resume from them.
 | `{tumor}_battenberg_cn.vcf.gz`, `intermediates.tar.gz` | `finalise` |
 | `CAVEMAN_NCONTAMINATION.txt`, `{tumor}_caveman_{tumour,normal}_cn_input.txt` | `finalise` |
 | `subclones_original/`, `subclones_chr*/`, `subclones_rho*/` | `subclones`, `refitcn`, `forcecn` |
+| `.script.sh`, `pipeline_info/execution_{report,timeline}*.html` | all (the app surfaces these) |
 
 ## Running locally
 
@@ -240,7 +241,7 @@ copy-number inputs, and `CAVEMAN_NCONTAMINATION.txt`.
 ## Isabl integration
 
 [Isabl][isabl] is a lab data platform. Its `BATTENBERG` app
-(`shahcompbio/isabl_apps`, `apps/battenberg/`) turns a registered
+(`papaemmelab/isabl_apps`, `apps/battenberg/`) turns a registered
 tumour/normal pair into one `nextflow run`, waits for it, and registers the
 output files as analysis results. That app is the pipeline's only production
 caller.
@@ -260,6 +261,31 @@ Source of truth on the app side:
 `apps/battenberg/{apps.py,constants.py,signals.py}`,
 `isabl_apps/nextflow/utils.py`, `isabl_apps/signals.py`.
 
+### Running via Isabl
+
+Run the four steps in order. The command name is `battenberg-<version>_<step>`;
+the group is `apps-<assembly>`. Review the `subclones_*/` plots before
+`finalise`.
+
+```bash
+isabl apps-grch37 battenberg-1.5.0_subclones -p <TUMOR> <NORMAL> --commit
+
+# then, only if the automatic fit needs correcting, one of:
+isabl apps-grch37 battenberg-1.5.0_refitcn -p <TUMOR> <NORMAL> \
+    -chr <CHR> -pos <STARTPOS> -mja <MAJOR_CN> -mna <MINOR_CN> --commit
+isabl apps-grch37 battenberg-1.5.0_forcecn -p <TUMOR> <NORMAL> \
+    --rho <PURITY> --psi <PLOIDY> --commit
+
+isabl apps-grch37 battenberg-1.5.0_finalise -p <TUMOR> <NORMAL> \
+    --subclones-directory <SOLUTION_DIR> --commit
+#   or --subclones-original instead of --subclones-directory
+```
+
+Drop `--commit` for a dry run (creates the analysis, does not submit).
+`-p` (`--pairs` for `subclones`, `--pair` for the rest) takes the tumour then
+the normal experiment system ID; `subclones` also accepts `-pf` /
+`--pairs-from-file`.
+
 ### How the app launches the pipeline
 
 `get_command()` writes a shell script that runs:
@@ -276,9 +302,11 @@ nextflow run <repo> \
 
 - `<repo>` and `<revision>` come from the app's `application_settings`
   (`shahcompbio/nf-battenberg` at `main`).
-- The injected `nextflow.config` only adds Isabl's own `iris` and `test`
-  profiles. The `hpc_slurm` and `hpc_lsf` profiles must stay defined in this
-  repo's `nextflow.config`.
+- The injected `nextflow.config` adds Isabl's own `iris` and `test` profiles
+  and, on its last line, `process.container = '<sif>'` from the app's
+  `nf_battenberg_sif` setting (see [Container](#container)). A `-config` file
+  outranks this repo's `nextflow.config`, so that path wins. The `hpc_slurm`
+  and `hpc_lsf` profiles must stay defined in this repo's `nextflow.config`.
 - Isabl adds `-resume` when it restarts the analysis.
 - The pipeline receives file paths and scalars only. It never calls the Isabl
   API.
@@ -366,11 +394,27 @@ docker buildx build --target prod --platform=linux/amd64 \
 It copies the cgpBattenberg 1.4.0 toolchain out of a known-good image
 (`papaemmelab/docker-cgp:v1.1`, ~3.5 GB, seven CGP pipelines) onto a clean
 single-purpose base and adds the Python that `bin/*.py` needs. The result is
-about 360 MB.
+about 390 MB.
 `docker buildx build --target test` builds it and runs a smoke check
 (`battenberg.pl`, `impute2`, `samtools`, `Rscript`, the `copynumber` R
-package, `pandas`). `docker/RECIPE.md` records the from-source recipe, for
-dropping the build-time dependency on `papaemmelab/docker-cgp` later.
+package, `pandas`, `matplotlib`). `docker/RECIPE.md` records the from-source
+recipe, for dropping the build-time dependency on `papaemmelab/docker-cgp`
+later.
+
+**On HPC.** Compute nodes can't reach Docker Hub, so the pipeline runs a
+Singularity image instead. Build the prod image for `linux/amd64`, then:
+
+```bash
+docker save shahcompbio/nf-battenberg:1.5.0 -o nf-battenberg-1.5.0.tar
+scp nf-battenberg-1.5.0.tar <hpc>:<some dir>/
+ssh <hpc> "cd <some dir> && singularity build nf-battenberg-1.5.0.sif \
+    docker-archive://nf-battenberg-1.5.0.tar"
+```
+
+Put the `.sif` at the path in the Isabl app's `nf_battenberg_sif` setting
+(default `/data1/papaemme/isabl/opt/singularity/nf-battenberg-1.5.0.sif`);
+the app injects it as `process.container`. The `docker`, `singularity`, and
+`mini` profiles keep using the Docker tag for local runs.
 
 Why not build 1.4.0 from source now: it's a 2016-era Sanger stack (Ubuntu
 16.04, perl 5.18.4, samtools 0.1.20) with no upstream Dockerfile. cgpBattenberg
