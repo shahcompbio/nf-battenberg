@@ -279,9 +279,41 @@ Source of truth on the app side:
 
 ### Running via Isabl
 
-Run the four steps in order. The command name is `battenberg-<version>_<step>`;
-the group is `apps-<assembly>`. Review the `subclones_*/` plots before
-`finalise`.
+#### One-time setup, per Isabl client
+
+`isabl apps-*` only lists an app once the API knows about it. Before the first
+run:
+
+1. **Install the app.** The `BATTENBERG` classes at `1.5.0` live on the
+   `nf-battenberg` branch of `papaemmelab/isabl_apps` (merge it, or install the
+   branch). In that checkout run `isabl-apps update-imports`, then add
+   `BATTENBERG` to the client's `INSTALLED_APPLICATIONS` in the Isabl API. That
+   is a database action, not a repo change. `isabl_apps` must be importable in
+   the environment where `isabl` runs.
+2. **Register the reference data on the GRCh37 assembly**
+   (`isabl` reference-data commands, one time):
+   - `genome_fasta`: the GRCh37d5 FASTA with its `.fai`. Most installs already
+     have this one; `conpair`, `bwa_mem`, and others use it.
+   - `battenberg_grch37d5`: the Battenberg panel bundle directory
+     (`<ref>/homo_sapiens/GRCh37d5/battenberg`, holding `impute/`,
+     `1000genomesloci/`, `probloci.txt.gz`, `ignored-contigs.txt`).
+3. **Place the Singularity image** at the app's `nf_battenberg_sif` path,
+   `/data1/shahs3/isabl_data_lake/software/sifs/wgs/nf-battenberg-1.5.0.sif`
+   (see [Container](#container)).
+4. **Give the submit node's Nextflow a GitHub token** for the `shahcompbio`
+   org in `~/.nextflow/scm`; the pipeline repo is private.
+5. **Patch the settings:** `isabl-apps patch-settings -c <client> --app battenberg`
+   fills `nf_profile` (`hpc_slurm` or `hpc_lsf`) and re-asserts the pipeline
+   repo and revision. Re-run it after a version bump.
+
+On a version bump, edit `nf_battenberg_revision` **and** the `.sif` filename in
+`apps/battenberg/apps.py`, rebuild and place the new image, then repeat steps 1
+and 5.
+
+#### The four steps
+
+Run them in order. The command name is `battenberg-<version>_<step>`; the group
+is `apps-<assembly>`. Review the `subclones_*/` plots before `finalise`.
 
 ```bash
 isabl apps-grch37 battenberg-1.5.0_subclones -p <TUMOR> <NORMAL> --commit
