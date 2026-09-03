@@ -330,8 +330,10 @@ run:
 4. **Give the submit node's Nextflow a GitHub token** for the `shahcompbio`
    org in `~/.nextflow/scm`; the pipeline repo is private.
 5. **Patch the settings:** `isabl-apps patch-settings -c <client> --app battenberg`
-   fills `nf_profile` (`hpc_slurm` or `hpc_lsf`) and `battenberg_refdir`, and
-   re-asserts the pipeline repo and revision. Re-run it after a version bump.
+   fills `nf_profile` (`hpc_slurm` or `hpc_lsf`), `battenberg_refdir`, and
+   `bindpaths` (the client's bin directory, so the head job finds `nextflow`),
+   and re-asserts the pipeline repo and revision. Re-run it after a version
+   bump.
 
    Check the stored settings before you patch:
 
