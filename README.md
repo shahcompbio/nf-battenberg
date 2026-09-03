@@ -412,7 +412,7 @@ ssh <hpc> "cd <some dir> && singularity build nf-battenberg-1.5.0.sif \
 ```
 
 Put the `.sif` at the path in the Isabl app's `nf_battenberg_sif` setting
-(default `/data1/papaemme/isabl/opt/singularity/nf-battenberg-1.5.0.sif`);
+(default `/data1/shahs3/isabl_data_lake/software/sifs/wgs/nf-battenberg-1.5.0.sif`);
 the app injects it as `process.container`. The `docker`, `singularity`, and
 `mini` profiles keep using the Docker tag for local runs.
 
