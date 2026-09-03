@@ -327,13 +327,20 @@ run:
 3. **Place the Singularity image** at the app's `nf_battenberg_sif` path,
    `/data1/shahs3/isabl_data_lake/software/sifs/wgs/nf-battenberg-1.5.0.sif`
    (see [Container](#container)).
-4. **Give the submit node's Nextflow a GitHub token** for the `shahcompbio`
-   org in `~/.nextflow/scm`; the pipeline repo is private.
+4. **Clone this repo to shared storage** at the app's `nf_battenberg` path:
+
+   ```bash
+   git clone git@github.com:shahcompbio/nf-battenberg.git \
+       /data1/shahs3/isabl_data_lake/software/nf-battenberg
+   ```
+
+   Every account that runs an analysis reads this clone, so it must be readable
+   by all of them, the Isabl service account included. Nothing else needs
+   credentials or network at run time.
 5. **Patch the settings:** `isabl-apps patch-settings -c <client> --app battenberg`
    fills `nf_profile` (`hpc_slurm` or `hpc_lsf`), `battenberg_refdir`, and
    `bindpaths` (the client's bin directory, so the head job finds `nextflow`),
-   and re-asserts the pipeline repo and revision. Re-run it after a version
-   bump.
+   and re-asserts the pipeline path. Re-run it after a version bump.
 
    Check the stored settings before you patch:
 
@@ -354,9 +361,17 @@ run:
    per `(name, version, assembly)`, so bumping `VERSION` starts every client
    from an empty settings dict.
 
-On a version bump, edit `nf_battenberg_revision` **and** the `.sif` filename in
-`apps/battenberg/apps.py`, rebuild and place the new image, then repeat steps 1
-and 5.
+To deploy a new pipeline revision: check it out in the clone, rebuild the
+matching `.sif`, put it in place, edit `nf_battenberg_sif` in
+`apps/battenberg/apps.py`, and repeat steps 1 and 5.
+
+```bash
+git -C /data1/shahs3/isabl_data_lake/software/nf-battenberg fetch --tags
+git -C /data1/shahs3/isabl_data_lake/software/nf-battenberg checkout <ref>
+```
+
+The clone's checked-out ref is the pin. `nf_battenberg_revision` only applies
+when `nf_battenberg` names an `org/repo` project instead of a directory.
 
 #### The four steps
 
@@ -388,26 +403,22 @@ the normal experiment system ID; `subclones` also accepts `-pf` /
 
 ```bash
 export NXF_WORK=<analysis dir>/work
-nextflow run <repo> \
+export PATH=<client bin dir>:$PATH
+nextflow run <pipeline> \
     -config <analysis dir>/nextflow.config \
-    -revision <branch, tag, or commit> \
     -profile <hpc_slurm | hpc_lsf> \
     -params-file <analysis dir>/nf-params.json \
     -with-trace -with-report
 ```
 
-- `<repo>` and `<revision>` come from the app's `application_settings`
-  (`nf_battenberg` = `shahcompbio/nf-battenberg`, `nf_battenberg_revision` =
-  `main`). This repo needs no deployment step. Nextflow reads the `org/repo`
-  form as a GitHub project, clones it into `~/.nextflow/assets/` on the
-  **submit node** (not the compute nodes) on the first run, then reuses it.
-  Two setup notes:
-  - The repo is **private**, so that Nextflow install needs a GitHub token for
-    the `shahcompbio` org in `~/.nextflow/scm` (or `$NXF_SCM_FILE`). This is
-    the same file the other Isabl Nextflow apps already rely on.
-  - To skip GitHub entirely (air-gapped submit node), `git clone` the repo to a
-    shared path and set `nf_battenberg` to that absolute path —
-    `nextflow run <path>` needs no network.
+- `<pipeline>` is the app's `nf_battenberg` setting: the shared clone from
+  setup step 4. Running a directory needs no credentials and no network, which
+  is what an org-private repo and several accounts leave you with. Set
+  `nf_battenberg` to an `org/repo` project instead where the pipeline is public
+  or the site has working Nextflow SCM credentials; `nf_battenberg_revision`
+  then adds `-revision` and applies only in that case.
+- `export PATH` comes from `bindpaths`. On HPC `nextflow` lives in the client's
+  bin directory, not on the default PATH.
 - The injected `nextflow.config` adds Isabl's own `iris` and `test` profiles
   and, on its last line, `process.container = '<sif>'` from the app's
   `nf_battenberg_sif` setting (see [Container](#container)). A `-config` file
@@ -416,6 +427,10 @@ nextflow run <repo> \
 - Isabl adds `-resume` when it restarts the analysis.
 - The pipeline receives file paths and scalars only. It never calls the Isabl
   API.
+- `head_job.err` reporting `Cannot read project manifest ... Remote resource not
+  found` against `api.github.com` means `nf_battenberg` still names an
+  `org/repo` project that the run cannot authenticate to. GitHub answers 404,
+  not 403, for a repo the caller cannot see. Point it at the clone.
 
 ### Parameters in `nf-params.json`
 
