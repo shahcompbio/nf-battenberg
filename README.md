@@ -300,26 +300,13 @@ run:
 
    `genome_fasta` is normally registered already — `conpair`, `bwa_mem` and
    others use it. `battenberg_grch37d5`, the panel bundle directory (see
-   [Requirements](#requirements) for its contents), normally is not. Without it
-   the app fails with `Missing required setting: 'battenberg_refdir'`.
+   [Requirements](#requirements) for its contents), normally is not.
 
-   The simplest fix, when the bundle is already on shared storage, is to store
-   the path as a setting. A stored value overrides the registry default, and
-   `--app battenberg` merges rather than replaces, so it survives later patches.
-
-   `patch_application_settings` **replaces** this client's settings dict, so
-   always read the stored values back and pass them through. Passing only the
-   one key drops every other setting:
-
-   ```python
-   from isabl_apps import apps
-
-   app = apps.BattenbergGRCh37()
-   stored = app.application.settings.get(app.client_id) or {}
-   app.patch_application_settings(
-       **{**stored, "battenberg_refdir": "<ref>/homo_sapiens/GRCh37d5/battenberg"}
-   )
-   ```
+   You do not have to register it. `isabl-apps patch-settings` (step 5) stores
+   the path from `clients.GRCH37_BATTENBERG_REFDIR`,
+   `<base_ref>/homo_sapiens/GRCh37d5/battenberg`. A stored value overrides the
+   registry default, so patching covers it. Skip both and the app stops with
+   `Missing required setting: 'battenberg_refdir'`.
 
    To register it on the assembly instead, so any app can resolve the key:
 
@@ -343,8 +330,8 @@ run:
 4. **Give the submit node's Nextflow a GitHub token** for the `shahcompbio`
    org in `~/.nextflow/scm`; the pipeline repo is private.
 5. **Patch the settings:** `isabl-apps patch-settings -c <client> --app battenberg`
-   fills `nf_profile` (`hpc_slurm` or `hpc_lsf`) and re-asserts the pipeline
-   repo and revision. Re-run it after a version bump.
+   fills `nf_profile` (`hpc_slurm` or `hpc_lsf`) and `battenberg_refdir`, and
+   re-asserts the pipeline repo and revision. Re-run it after a version bump.
 
    Check the stored settings before you patch:
 
