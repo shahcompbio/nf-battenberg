@@ -177,6 +177,11 @@ purity/ploidy solution; run `finalise` once the `subclones` plots look right.
 | `hpc_lsf` | LSF executor with Singularity. |
 | `test` | Stub inputs from `tests/data/`. |
 
+`hpc_slurm` and `hpc_lsf` set the executor and nothing else, so a cluster that
+needs a partition, an account, or a Singularity cache also needs `-config` with
+a site file. See [Isabl integration](#isabl-integration) for the one the
+`BATTENBERG` app ships.
+
 ### subclones
 
 Required parameters:
@@ -268,10 +273,16 @@ until someone updates it to match:
 - any output filename in the [Output contract](#output-contract), including
   the per-solution `*_genomewide_cn.png`
 - the `--step` values
-- the `hpc_slurm` and `hpc_lsf` profile names
 - the panel layout under `--refdir` (`impute/impute_info.txt`, `impute/`,
-  `1000genomesloci/`, `probloci.txt.gz`, `ignored-contigs.txt`); the app
-  passes only the bundle directory
+  `1000genomesloci/`, `probloci.txt.gz`, `ignored-contigs.txt`); the app's
+  cluster profile sets `params.refdir` to the bundle directory and nothing else
+- the process names in `nextflow.config`. A cluster profile on the app side
+  overrides `process.container` and can select a process by name, so a rename
+  silently drops that override.
+
+The app does not use the `hpc_slurm` or `hpc_lsf` profiles. It passes its own
+cluster profile with `-config`, which sets the executor itself. Those profiles
+remain for a manual run.
 
 Source of truth on the app side:
 `apps/battenberg/{apps.py,constants.py,signals.py}`,
@@ -290,41 +301,23 @@ run:
    `BATTENBERG` to the client's `INSTALLED_APPLICATIONS` in the Isabl API. That
    is a database action, not a repo change. `isabl_apps` must be importable in
    the environment where `isabl` runs.
-2. **Point the app at the reference data.** The app resolves `reference` and
-   `battenberg_refdir` from the assembly's reference-data registry. See what the
-   assembly already has:
+2. **Check the cluster profile.** Every site value the pipeline reads lives in
+   one file on the app side, `apps/battenberg/iris.config`: the executor and
+   partition, the Singularity block, `process.container` (the `.sif` path), and
+   `params.refdir` (the panel bundle). Read it and correct the paths for your
+   site. To run on a different cluster, copy it to `<cluster>.config` and point
+   the app's `nf_config` setting at the copy. Nothing else changes.
+
+   The app resolves one value outside that file: `reference`, from the
+   assembly's reference-data registry. `genome_fasta` is normally registered
+   already — `conpair`, `bwa_mem` and others use it. Confirm with:
 
    ```bash
    isabl get-reference GRCh37 --resources
    ```
 
-   `genome_fasta` is normally registered already — `conpair`, `bwa_mem` and
-   others use it. `battenberg_grch37d5`, the panel bundle directory (see
-   [Requirements](#requirements) for its contents), normally is not.
-
-   You do not have to register it. `isabl-apps patch-settings` (step 5) stores
-   the path from `clients.GRCH37_BATTENBERG_REFDIR`,
-   `<base_ref>/homo_sapiens/GRCh37d5/battenberg`. A stored value overrides the
-   registry default, so patching covers it. Skip both and the app stops with
-   `Missing required setting: 'battenberg_refdir'`.
-
-   To register it on the assembly instead, so any app can resolve the key:
-
-   ```bash
-   isabl import-reference-data \
-       --identifier GRCh37 \
-       --data-id battenberg_grch37d5 \
-       --data-src <ref>/homo_sapiens/GRCh37d5/battenberg \
-       --symlink \
-       --description "Battenberg GRCh37d5 panels"
-   ```
-
-   **Pass `--symlink`.** Without it the command *moves* `--data-src` into the
-   assembly's storage, which relocates a shared bundle out from under every
-   other consumer. It records that destination as the URL rather than the path
-   you passed, refuses to overwrite an existing `--data-id`, and requires an
-   administrator account.
-3. **Place the Singularity image** at the app's `nf_battenberg_sif` path,
+3. **Place the Singularity image** at the `process.container` path in the
+   cluster profile,
    `/data1/shahs3/isabl_data_lake/software/sifs/wgs/nf-battenberg-1.5.0.sif`
    (see [Container](#container)).
 4. **Clone this repo to shared storage** at the app's `nf_battenberg` path:
@@ -337,33 +330,20 @@ run:
    Every account that runs an analysis reads this clone, so it must be readable
    by all of them, the Isabl service account included. Nothing else needs
    credentials or network at run time.
-5. **Patch the settings:** `isabl-apps patch-settings -c <client> --app battenberg`
-   fills `nf_profile` (`hpc_slurm` or `hpc_lsf`), `battenberg_refdir`, and
-   `bindpaths` (the client's bin directory, so the head job finds `nextflow`),
-   and re-asserts the pipeline path. Re-run it after a version bump.
 
-   Check the stored settings before you patch:
+There is no `patch-settings` step. Every setting the app needs is a default in
+`apps/battenberg/apps.py`, so the app runs with an empty settings row.
 
-   ```bash
-   python -c "
-   import json
-   from isabl_apps.apps import BattenbergGRCh37
-   app = BattenbergGRCh37().application
-   print(app.pk, app.name, app.version)
-   print(json.dumps(app.settings, indent=2))
-   "
-   ```
-
-   `patch_application_settings` **replaces** a client's settings dict instead of
-   updating it, so any key the caller omits disappears and falls back to the
-   class default. `--app battenberg` merges what is already stored, so a site
-   override such as a different `nf_battenberg_sif` survives. Isabl stores these
-   per `(name, version, assembly)`, so bumping `VERSION` starts every client
-   from an empty settings dict.
+One exception, once per client, when you upgrade from `1.5.0` as it shipped
+before this change: the stored row still holds `nf_profile`,
+`nf_battenberg_sif` and `battenberg_refdir`, and Isabl refuses a stored key the
+app no longer declares. Clear the row with
+`isabl-apps patch-settings -c <client> --app battenberg`. It reports no changes
+on every later run.
 
 To deploy a new pipeline revision: check it out in the clone, rebuild the
-matching `.sif`, put it in place, edit `nf_battenberg_sif` in
-`apps/battenberg/apps.py`, and repeat steps 1 and 5.
+matching `.sif`, put it in place, edit `process.container` in
+`apps/battenberg/iris.config`, and repeat step 1.
 
 ```bash
 git -C /data1/shahs3/isabl_data_lake/software/nf-battenberg fetch --tags
@@ -399,34 +379,54 @@ the normal experiment system ID; `subclones` also accepts `-pf` /
 
 ### How the app launches the pipeline
 
-`get_command()` writes a shell script that runs:
+`get_command()` writes `<analysis dir>/.script.sh` and submits `bash` on it.
+`isabl_apps/nextflow/utils.py:create_nextflow_script` generates the file, so
+read that function rather than this block if the two ever disagree:
 
 ```bash
-export NXF_WORK=<analysis dir>/work
+#! /bin/bash
+
+set -euo pipefail
+
+export NXF_TMPDIR=$TMPDIR
+export NXF_WORK=<scratch root>/<analysis pk>
 export PATH=<client bin dir>:$PATH
+
 nextflow run <pipeline> \
-    -config <analysis dir>/nextflow.config \
-    -profile <hpc_slurm | hpc_lsf> \
-    -params-file <analysis dir>/nf-params.json \
-    -with-trace -with-report
+	 -config <cluster profile> \
+	 -params-file <analysis dir>/nf-params.json \
+	 -with-trace \
+	 -with-report
+
+rm -rf .nextflow* <scratch root>/<analysis pk>
 ```
 
-- `<pipeline>` is the app's `nf_battenberg` setting: the shared clone from
-  setup step 4. Running a directory needs no credentials and no network, which
-  is what an org-private repo and several accounts leave you with. Set
-  `nf_battenberg` to an `org/repo` project instead where the pipeline is public
-  or the site has working Nextflow SCM credentials; `nf_battenberg_revision`
-  then adds `-revision` and applies only in that case.
-- `export PATH` comes from `bindpaths`. On HPC `nextflow` lives in the client's
-  bin directory, not on the default PATH.
-- The injected `nextflow.config` adds Isabl's own `iris` and `test` profiles
-  and, on its last line, `process.container = '<sif>'` from the app's
-  `nf_battenberg_sif` setting (see [Container](#container)). A `-config` file
-  outranks this repo's `nextflow.config`, so that path wins. The `hpc_slurm`
-  and `hpc_lsf` profiles must stay defined in this repo's `nextflow.config`.
+Each placeholder and the setting behind it:
+
+- `<pipeline>` — `nf_battenberg`, the shared clone from setup step 4. Running a
+  directory needs no credentials and no network, which is what an org-private
+  repo and several accounts leave you with. Set `nf_battenberg` to an
+  `org/repo` project instead where the pipeline is public or the site has
+  working Nextflow SCM credentials; `nf_battenberg_revision` then adds
+  `-revision` and applies only in that case.
+- `<cluster profile>` — `nf_config`, by default `apps/battenberg/iris.config`.
+  A `-config` file outranks this repo's `nextflow.config`, so it wins on the
+  executor, the partition, `process.container` and `params.refdir`. There is no
+  `-profile` flag: that file replaces the profile.
+- `<scratch root>` — `nf_workdir`. The app appends the analysis primary key, so
+  two runs never share a work directory.
+- `<client bin dir>` — `bindpaths`. On HPC `nextflow` lives in the client's bin
+  directory, not on the default PATH.
+- `NXF_TMPDIR` appears only when the submitting shell exports `$TMPDIR`.
 - Isabl adds `-resume` when it restarts the analysis.
 - The pipeline receives file paths and scalars only. It never calls the Isabl
   API.
+
+`set -euo pipefail` puts the `rm -rf` behind a clean exit, so the work
+directory survives a failure and `-resume` picks it up. A successful run
+deletes it, and a later restart starts over. That costs nothing here:
+`refitcn`, `forcecn` and `finalise` resume from the published `tmpBattenberg/`,
+not from the Nextflow work directory.
 - `head_job.err` reporting `Cannot read project manifest ... Remote resource not
   found` against `api.github.com` means `nf_battenberg` still names an
   `org/repo` project that the run cannot authenticate to. GitHub answers 404,
@@ -440,7 +440,7 @@ nextflow run <pipeline> \
 | `outdir` | all | the analysis directory, already created |
 | `tumor_bam`, `normal_bam` | all | registered indexed BAMs; the `.bai` is alongside each |
 | `reference` | all | the GRCh37d5 FASTA; the `.fai` is alongside it |
-| `refdir` | all | the Battenberg panel bundle directory; the five panels below default to conventional paths inside it |
+| `refdir` | all | the Battenberg panel bundle directory; the five panels below default to conventional paths inside it. The app sets it in the cluster profile, not here: `-params-file` outranks a config `params` block, so a value in both would hide the profile's |
 | `ignore_contigs_file`, `prob_loci`, `thousand_genomes_loc`, `impute_info`, `impute_dir` | all | the five reference panels; each overrides its `refdir`-derived default when set |
 | `sex` | all | `MALE` \| `FEMALE` |
 | `prior_outdir` | `refitcn`, `forcecn`, `finalise` | equals `outdir`; the `tmpBattenberg/` to resume from |
@@ -532,10 +532,12 @@ ssh <hpc> "cd <some dir> && singularity build nf-battenberg-1.5.0.sif \
     docker-archive://nf-battenberg-1.5.0.tar"
 ```
 
-Put the `.sif` at the path in the Isabl app's `nf_battenberg_sif` setting
-(default `/data1/shahs3/isabl_data_lake/software/sifs/wgs/nf-battenberg-1.5.0.sif`);
-the app injects it as `process.container`. The `docker`, `singularity`, and
-`mini` profiles keep using the Docker tag for local runs.
+Put the `.sif` at the `process.container` path in the Isabl app's cluster
+profile, `apps/battenberg/iris.config` (default
+`/data1/shahs3/isabl_data_lake/software/sifs/wgs/nf-battenberg-1.5.0.sif`).
+That profile loads after this repo's `nextflow.config`, so the `.sif` replaces
+the Docker tag. The `docker`, `singularity`, and `mini` profiles keep using the
+tag for local runs.
 
 Why not build 1.4.0 from source now: it's a 2016-era Sanger stack (Ubuntu
 16.04, perl 5.18.4, samtools 0.1.20) with no upstream Dockerfile. cgpBattenberg
