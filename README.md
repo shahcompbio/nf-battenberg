@@ -11,6 +11,22 @@ copy-number inputs, and chromosome X copy number for male samples.
 > `cleanup`, the last Toil version. The fork keeps every analysis stage; only
 > the orchestration moved, from Toil to Nextflow.
 
+## Contents
+
+- [Requirements](#requirements)
+- [Architecture](#architecture) — [Pipeline routes](#pipeline-routes) ·
+  [Execution graph](#execution-graph)
+- [Stages](#stages) — [Output contract](#output-contract)
+- [Running locally](#running-locally) — [Profiles](#profiles) ·
+  [subclones](#subclones) · [refitcn and forcecn](#refitcn-and-forcecn-optional) ·
+  [finalise](#finalise)
+- [Isabl integration](#isabl-integration) — [Running via Isabl](#running-via-isabl) ·
+  [How the app launches the pipeline](#how-the-app-launches-the-pipeline) ·
+  [Parameters](#parameters-in-nf-paramsjson) ·
+  [Results and lifecycle](#results-and-lifecycle)
+- [Developer notes](#developer-notes) — [Tests](#tests) ·
+  [Container](#container) · [Other](#other)
+
 ## Requirements
 
 - Nextflow 26.04 or later.
@@ -301,7 +317,17 @@ nextflow run <repo> \
 ```
 
 - `<repo>` and `<revision>` come from the app's `application_settings`
-  (`shahcompbio/nf-battenberg` at `main`).
+  (`nf_battenberg` = `shahcompbio/nf-battenberg`, `nf_battenberg_revision` =
+  `main`). This repo needs no deployment step. Nextflow reads the `org/repo`
+  form as a GitHub project, clones it into `~/.nextflow/assets/` on the
+  **submit node** (not the compute nodes) on the first run, then reuses it.
+  Two setup notes:
+  - The repo is **private**, so that Nextflow install needs a GitHub token for
+    the `shahcompbio` org in `~/.nextflow/scm` (or `$NXF_SCM_FILE`). This is
+    the same file the other Isabl Nextflow apps already rely on.
+  - To skip GitHub entirely (air-gapped submit node), `git clone` the repo to a
+    shared path and set `nf_battenberg` to that absolute path —
+    `nextflow run <path>` needs no network.
 - The injected `nextflow.config` adds Isabl's own `iris` and `test` profiles
   and, on its last line, `process.container = '<sif>'` from the app's
   `nf_battenberg_sif` setting (see [Container](#container)). A `-config` file
