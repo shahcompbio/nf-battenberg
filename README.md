@@ -352,6 +352,39 @@ BattenbergGRCh37().patch_application_settings()
 updating it, so calling it with no arguments empties the row. That is the point
 here. It needs an administrator account.
 
+#### Testing a pipeline branch
+
+Store `nf_battenberg` for the client to run a clone other than the shared one:
+your own checkout, a branch, or a revision nobody has deployed yet. It is
+the only key you pass, and every other value keeps its code default, so this
+overrides the pipeline path and nothing else:
+
+```bash
+python -c "
+from isabl_apps.apps import BattenbergGRCh37
+BattenbergGRCh37().patch_application_settings(
+    nf_battenberg='/data1/<you>/repos/nf-battenberg',
+)
+"
+```
+
+Three things to check before you launch:
+
+- the `isabl_apps` that `isabl` imports is the checkout holding
+  `apps/battenberg/iris.config`; run `isabl-apps update-imports` in it
+- the account that submits the job can read your clone. `validate_settings`
+  checks this at staging, not on the node
+- that account can read the `.sif` named by `process.container`. Read access is
+  enough. To test a different image, edit that one line in your own checkout of
+  `iris.config`, since `nf_config` resolves there
+
+Stage without `--commit` first and read `<analysis dir>/.script.sh`; it names
+the clone and the config it resolved.
+
+**The row belongs to the client, not to you.** Everyone launching `BATTENBERG`
+on that client runs your clone until you clear it. When the test finishes, call
+`patch_application_settings()` with no arguments to empty the row again.
+
 To deploy a new pipeline revision: check it out in the clone, rebuild the
 matching `.sif`, put it in place, edit `process.container` in
 `apps/battenberg/iris.config`, and repeat step 1.
