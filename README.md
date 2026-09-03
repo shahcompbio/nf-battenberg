@@ -306,6 +306,25 @@ run:
    fills `nf_profile` (`hpc_slurm` or `hpc_lsf`) and re-asserts the pipeline
    repo and revision. Re-run it after a version bump.
 
+   Check the stored settings before you patch:
+
+   ```bash
+   python -c "
+   import json
+   from isabl_apps.apps import BattenbergGRCh37
+   app = BattenbergGRCh37().application
+   print(app.pk, app.name, app.version)
+   print(json.dumps(app.settings, indent=2))
+   "
+   ```
+
+   `patch_application_settings` **replaces** a client's settings dict instead of
+   updating it, so any key the caller omits disappears and falls back to the
+   class default. `--app battenberg` merges what is already stored, so a site
+   override such as a different `nf_battenberg_sif` survives. Isabl stores these
+   per `(name, version, assembly)`, so bumping `VERSION` starts every client
+   from an empty settings dict.
+
 On a version bump, edit `nf_battenberg_revision` **and** the `.sif` filename in
 `apps/battenberg/apps.py`, rebuild and place the new image, then repeat steps 1
 and 5.
