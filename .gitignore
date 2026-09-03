@@ -25,3 +25,6 @@ __pycache__/
 
 # matplotlib font cache (MPLCONFIGDIR fallback)
 fontlist-v*.json
+
+# docker save output from the HPC Singularity workflow (see README)
+nf-battenberg-*.tar
