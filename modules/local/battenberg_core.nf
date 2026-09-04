@@ -33,7 +33,7 @@ process BATTENBERG_CORE {
     def refs = "-tumbam ${tumor_bam} -normbam ${normal_bam} -reference \$(pwd)/${reference_fai} -prob-loci \$(pwd)/${prob_loci} -ignore-contigs-file \$(pwd)/${ignore_contigs_file} -thousand-genomes-loc \$(pwd)/${thousand_genomes_loc} -impute-info \$(pwd)/${impute_info} ${male_flag}"
     def impute_block = run_impute_here
         ? 'for stage in imputefromaf impute combineimpute haplotypebafs cleanuppostbaf plothaplotypes; do for c in $(seq 1 23); do bb $stage $c; done; done'
-        : 'cp -rL chrom_files/*/. tmpBattenberg/ 2>/dev/null || true'
+        : 'cp -rL chrom_files/*/. tmpBattenberg/'
     """
     bb() { battenberg.pl -p "\$1" -index "\$2" -outdir . ${refs}; }
 
@@ -74,8 +74,12 @@ process BATTENBERG_CORE {
     """
 
     stub:
+    // The overlay half of impute_block only. The other half shells out to
+    // battenberg.pl, which a stub run has no business calling.
+    def stub_overlay = run_impute_here ? '' : 'cp -rL chrom_files/*/. tmpBattenberg/'
     """
     cp -rL tmpBattenberg_base tmpBattenberg
+    ${stub_overlay}
     touch tmpBattenberg/${tumor_name}_subclones.txt tmpBattenberg/${tumor_name}_rho_and_psi.txt
     touch tmpBattenberg/${tumor_name}_subclones_chr1.png tmpBattenberg/${tumor_name}_genomewide_cn.png
     mkdir subclones_original

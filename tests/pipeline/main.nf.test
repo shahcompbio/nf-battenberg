@@ -39,6 +39,11 @@ nextflow_pipeline {
         then {
             assert workflow.success
             assert workflow.trace.tasks().size() == 1 + 46 + 1 + 23 + 1
+            // Each IMPUTE task emits chrN_out/progress/impute_chrN.done.
+            // BATTENBERG_CORE overlays the directories onto tmpBattenberg, so
+            // the marker must arrive under progress/, not flattened.
+            assert path("$outputDir/tmpBattenberg/progress/impute_chr1.done").exists()
+            assert path("$outputDir/tmpBattenberg/progress/impute_chr23.done").exists()
         }
     }
 

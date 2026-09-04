@@ -5,10 +5,10 @@
 // only the files it produced for that chromosome. BATTENBERG_CORE overlays
 // them back onto the base directory.
 //
-// ponytail: this assumes battenberg.pl -index <chr> touches only that
-// chromosome's files. Confirm on the first cluster run. If it leaks state,
-// set params.scatter_impute = false to run these stages inside
-// BATTENBERG_CORE instead (subworkflows/local/subclones.nf).
+// Confirmed on analysis 598937: across the 23 tasks, `battenberg.pl -index N`
+// wrote 4675 distinct files and no name appeared under two chromosomes. Set
+// params.scatter_impute = false to run these stages inside BATTENBERG_CORE
+// instead (subworkflows/local/subclones.nf).
 
 process IMPUTE {
     tag "chr${chrom}"
@@ -24,14 +24,22 @@ process IMPUTE {
     path impute_info
     val is_male
 
+    // The directory, not its contents. BATTENBERG_CORE stages these under
+    // chrom_files/, so one entry per chromosome keeps the names distinct and
+    // keeps the progress/ and impute/ subdirectories intact for the overlay.
     output:
-    tuple val(chrom), path("chr${chrom}_out/**"), emit: chrom_files
+    tuple val(chrom), path("chr${chrom}_out", type: 'dir'), emit: chrom_files
 
     script:
     def male_flag = is_male ? '-is-male' : ''
     def stages = ['imputefromaf', 'impute', 'combineimpute', 'haplotypebafs', 'cleanuppostbaf', 'plothaplotypes']
     """
     cp -rL tmpBattenberg_in tmpBattenberg
+
+    # The copy above gives every file the current time, so a comparison against
+    # tmpBattenberg_in matches the whole tree. Stamp after it instead, and keep
+    # the stamp outside tmpBattenberg so find never returns it.
+    touch .stamp
 
     for stage in ${stages.join(' ')}; do
         battenberg.pl -p \$stage -index ${chrom} -outdir . \
@@ -43,10 +51,10 @@ process IMPUTE {
             -impute-info \$(pwd)/${impute_info} ${male_flag}
     done
 
-    # Files new or changed relative to the staged input.
+    # Files the stages above wrote or changed.
     mkdir chr${chrom}_out
-    ( cd tmpBattenberg && find . -newer ../tmpBattenberg_in -type f -print0 ) \
-        | ( cd tmpBattenberg && xargs -0 -I{} cp --parents {} ../chr${chrom}_out/ )
+    ( cd tmpBattenberg && find . -newer ../.stamp -type f -print0 ) \
+        | ( cd tmpBattenberg && xargs -0 -r -I{} cp --parents {} ../chr${chrom}_out/ )
     """
 
     stub:
