@@ -162,6 +162,13 @@ directories stay there too, so a later step can resume from them.
 | `subclones_original/`, `subclones_chr*/`, `subclones_rho*/` | `subclones`, `refitcn`, `forcecn` |
 | `.script.sh`, `pipeline_info/execution_{report,timeline}*.html` | all (the app surfaces these) |
 
+`pipeline_info/` also holds `execution_trace.txt`, `pipeline_dag.html` and
+`versions.yml`. `nextflow.config` names all four metric files, so they land next
+to the results rather than under Nextflow's timestamped defaults in the launch
+directory. The app registers the report and the timeline as optional results:
+Nextflow can finish the run and still fail to render them, and a missing
+diagnostic must not fail an analysis that produced its data.
+
 ## Running locally
 
 Run the steps in the order below. `refitcn` and `forcecn` correct the
