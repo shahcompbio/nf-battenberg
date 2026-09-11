@@ -25,6 +25,7 @@ copy-number inputs, and chromosome X copy number for male samples.
   [Parameters](#parameters-in-nf-paramsjson) ·
   [Results and lifecycle](#results-and-lifecycle)
 - [Developer notes](#developer-notes) — [Tests](#tests) ·
+  [Concordance with the Toil pipeline](#concordance-with-the-toil-pipeline) ·
   [Container](#container) · [Other](#other)
 
 ## Requirements
@@ -552,7 +553,57 @@ nf-test test --config tests/integration/nf-test.config               # the same 
 and ASCAT R, and they land differential copy-number calls on chr2 and chr5.
 `finalise` reaches `battenberg_CN_to_VCF.pl` and then needs a sample with
 realistic allelic imbalance. See `tests/mini/README.md`. A cluster run against
-a known real sample is still the only check of call accuracy.
+a known real sample is still the only check of call accuracy. See
+[Concordance with the Toil pipeline](#concordance-with-the-toil-pipeline) for
+the one that has run.
+
+### Concordance with the Toil pipeline
+
+One real WGS tumour/normal pair, run through this pipeline at 1.5.0 and through
+`toil_battenberg` in production, compared stage by stage:
+
+| stage | result |
+|---|---|
+| tumour and normal `*_alleleFrequencies_chr11.txt` | byte-identical |
+| per-segment `LogR` | bit-identical, all 25 segments |
+| haplotyped BAFs, 1,525,510 SNPs | same SNPs, same positions, no genuine difference |
+| `BAF` and `BAFphased` in `*.BAFsegmented.txt` | no genuine difference |
+| copy-number calls | 25 of 25 segments agree on boundaries, major/minor copy number, and clonal fraction |
+| ploidy | 2.96798 against 2.96919 |
+
+The allele counter in `assets/` reproduces the production counts byte for byte,
+so the Nim rewrite and the bucket split/gather are sound.
+
+**One value differs: purity, 0.6037 here against 0.6349 in production.** It is
+not a defect, and the cause is worth understanding before you compare any two
+Battenberg runs.
+
+45.7% of the haplotyped SNPs differ, and every one of them differs by an exact
+mirror: 0.517 against 0.483, 0.358 against 0.642, each pair summing to 1.0. That
+is the haplotype phase, which impute2 picks per block. No SNP differs any other
+way.
+
+Mirrored phase shifts each segment's `BAFseg` mean a little. The largest shift
+anywhere in the genome is 0.00454, at `chr11:134348134`. That segment is the
+only allelically imbalanced one in this sample, and every other segment sits at
+BAF 0.5. ASCAT reads purity out of allelic imbalance, so with a single
+informative segment the purity follows that one BAF directly:
+
+```
+rho = (2 * BAF - 1) / (1 - BAF)
+
+this run    BAF 0.61594 -> rho 0.603760   (reported 0.603749)
+production  BAF 0.62048 -> rho 0.634907   (reported 0.634898)
+
+BAF gap 0.00454 -> rho gap 0.03115, and the reported gap is 0.03115
+```
+
+Neither this pipeline nor `toil_battenberg` seeds impute2, so **production does
+not reproduce itself either**: the same sample run twice lands on a different
+purity for the same reason. Treat a purity difference of this size as phase
+noise, and compare copy-number calls and ploidy instead. A sample carrying more
+than one imbalanced segment averages the noise away and holds purity much more
+tightly.
 
 ### Container
 
