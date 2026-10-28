@@ -40,7 +40,10 @@ process REFIT_CN {
     ( cd tmpBattenberg && Rscript --vanilla ${path_battenberg}/FitCopyNumber.R ${path_battenberg} ${tumor_name} ${tumor_name}_ 0 1 0.51 1 1.6 4.8 0.1 0.63 \$(echo "\$RHO_PSI" | cut -f1) \$(echo "\$RHO_PSI" | cut -f2) )"""
         : "python3 ${rho_psi_script} force tmpBattenberg/${tumor_name}_rho_and_psi.txt ${a.rho} ${a.psi} ${tumor_name}_rho_and_psi.pre_forcecn.txt"
     """
-    cp -rL tmpBattenberg_in tmpBattenberg
+    # Copy the working directory, dereferencing links, without any impute/
+    # that a 1.5.0 run copied in.
+    mkdir tmpBattenberg
+    (set -o pipefail; tar -C tmpBattenberg_in -chf - --exclude=./impute . | tar -C tmpBattenberg -xf -)
 
     ${refit_step}
 
@@ -65,7 +68,8 @@ process REFIT_CN {
 
     stub:
     """
-    cp -rL tmpBattenberg_in tmpBattenberg
+    mkdir tmpBattenberg
+    (set -o pipefail; tar -C tmpBattenberg_in -chf - --exclude=./impute . | tar -C tmpBattenberg -xf -)
     touch tmpBattenberg/${tumor_name}_subclones.txt tmpBattenberg/${tumor_name}_rho_and_psi.txt tmpBattenberg/${tumor_name}_subclones_chr1.png tmpBattenberg/${tumor_name}_genomewide_cn.png
     mkdir "${solution_dir}"
     cp tmpBattenberg/${tumor_name}_subclones.txt tmpBattenberg/${tumor_name}_rho_and_psi.txt tmpBattenberg/${tumor_name}_subclones_chr1.png tmpBattenberg/${tumor_name}_genomewide_cn.png "${solution_dir}/"

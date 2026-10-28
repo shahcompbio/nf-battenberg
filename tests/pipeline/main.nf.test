@@ -24,6 +24,8 @@ nextflow_pipeline {
             assert path("$outputDir/subclones_original").exists()
             assert path("$outputDir/subclones_original/tumor_genomewide_cn.png").exists()
             assert path("$outputDir/tmpBattenberg").exists()
+            // The panels are linked only while phasing runs, never published.
+            assert !path("$outputDir/tmpBattenberg/impute").exists()
         }
     }
 
@@ -44,6 +46,8 @@ nextflow_pipeline {
             // the marker must arrive under progress/, not flattened.
             assert path("$outputDir/tmpBattenberg/progress/impute_chr1.done").exists()
             assert path("$outputDir/tmpBattenberg/progress/impute_chr23.done").exists()
+            // The panels are linked only while phasing runs, never published.
+            assert !path("$outputDir/tmpBattenberg/impute").exists()
         }
     }
 
@@ -64,6 +68,10 @@ nextflow_pipeline {
             assert workflow.success
             assert path("$outputDir/subclones_chr1_pos12345_maj2_min1").exists()
             assert path("$outputDir/subclones_chr1_pos12345_maj2_min1/tumor_genomewide_cn.png").exists()
+            // tests/data/prior/tmpBattenberg holds a copied impute/, like every
+            // 1.5.0 analysis. The rest of the folder carries over; impute/ doesn't.
+            assert path("$outputDir/tmpBattenberg/tumor_mutantBAF.tab").exists()
+            assert !path("$outputDir/tmpBattenberg/impute").exists()
         }
     }
 
@@ -81,6 +89,10 @@ nextflow_pipeline {
         then {
             assert workflow.success
             assert path("$outputDir/subclones_rho0.5000_psi3.0000").exists()
+            // tests/data/prior/tmpBattenberg holds a copied impute/, like every
+            // 1.5.0 analysis. The rest of the folder carries over; impute/ doesn't.
+            assert path("$outputDir/tmpBattenberg/tumor_mutantBAF.tab").exists()
+            assert !path("$outputDir/tmpBattenberg/impute").exists()
         }
     }
 
@@ -101,6 +113,10 @@ nextflow_pipeline {
             assert path("$outputDir/tumor_caveman_tumour_cn_input.txt").exists()
             assert path("$outputDir/tumor_caveman_normal_cn_input.txt").exists()
             assert path("$outputDir/intermediates.tar.gz").exists()
+            // tests/data/prior/tmpBattenberg holds a copied impute/, like every
+            // 1.5.0 analysis. The rest of the folder carries over; impute/ doesn't.
+            assert path("$outputDir/tmpBattenberg/tumor_mutantBAF.tab").exists()
+            assert !path("$outputDir/tmpBattenberg/impute").exists()
         }
     }
 }

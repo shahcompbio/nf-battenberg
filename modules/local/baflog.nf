@@ -1,5 +1,6 @@
 // battenberg.pl -p baflog. Reproduces jobs.py baflog +
-// copy_mutantlogr_to_outdir + symlink_impute_files.
+// copy_mutantlogr_to_outdir. The impute panels are linked by the phasing
+// processes only (IMPUTE, BATTENBERG_CORE), so tmpBattenberg/ never holds them.
 //
 // Seeds tmpBattenberg/ with the allele-frequency files and their progress
 // touch-files so battenberg.pl skips its own allele counting, then emits the
@@ -17,7 +18,6 @@ process BAFLOG {
     path ignore_contigs_file
     path thousand_genomes_loc
     path impute_info
-    path impute_dir
     val is_male
 
     output:
@@ -49,9 +49,6 @@ process BAFLOG {
         -impute-info \$(pwd)/${impute_info} ${male_flag}
 
     ln -f tmpBattenberg/${tumor_name}_mutantLogR.tab ${tumor_name}_mutantLogR.tab
-
-    mkdir -p tmpBattenberg/impute
-    for f in ${impute_dir}/*; do ln -sf "\$(readlink -f \$f)" tmpBattenberg/impute/; done
     """
 
     stub:

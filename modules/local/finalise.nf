@@ -28,7 +28,10 @@ process FINALISE {
     script:
     def male_flag = is_male ? '-is-male' : ''
     """
-    cp -rL tmpBattenberg_in tmpBattenberg
+    # Copy the working directory, dereferencing links, without any impute/
+    # that a 1.5.0 run copied in.
+    mkdir tmpBattenberg
+    (set -o pipefail; tar -C tmpBattenberg_in -chf - --exclude=./impute . | tar -C tmpBattenberg -xf -)
 
     # stage the chosen solution back into the working directory
     cp ${solution_dir}/*_subclones_*.png ${solution_dir}/*_rho_and_psi.txt ${solution_dir}/*_subclones.txt tmpBattenberg/
@@ -62,7 +65,8 @@ process FINALISE {
 
     stub:
     """
-    cp -rL tmpBattenberg_in tmpBattenberg
+    mkdir tmpBattenberg
+    (set -o pipefail; tar -C tmpBattenberg_in -chf - --exclude=./impute . | tar -C tmpBattenberg -xf -)
     printf '##fileformat=VCFv4.1\\n#CHROM\\tPOS\\tID\\tREF\\tALT\\tQUAL\\tFILTER\\tINFO\\tFORMAT\\tNORMAL\\tTUMOUR\\n1\\t100\\t.\\t.\\t.\\t.\\t.\\tEND=200\\tGT:X:Y\\t0:2:0\\t0:3:1\\n' | gzip > ${tumor_name}_battenberg_cn.vcf.gz
     cp ${tumor_name}_battenberg_cn.vcf.gz tmpBattenberg/
     tar czf intermediates.tar.gz -C tmpBattenberg .

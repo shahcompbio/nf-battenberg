@@ -149,6 +149,9 @@ Caveman inputs (with chromosome X copy number for a male sample).
 
 Every file goes into `--outdir`. `tmpBattenberg/` and the `subclones_*/`
 directories stay there too, so a later step can resume from them.
+`tmpBattenberg/` holds no impute reference panels: the phasing stages link
+them into `tmpBattenberg/impute/` only while they run. A later step doesn't
+carry forward the `impute/` copy that a 1.5.0 analysis left there.
 
 | File | Step |
 |---|---|

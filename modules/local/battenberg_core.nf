@@ -15,6 +15,7 @@ process BATTENBERG_CORE {
     path ignore_contigs_file
     path thousand_genomes_loc
     path impute_info
+    path impute_dir
     val is_male
     val run_impute_here
     path ascat_r
@@ -37,8 +38,15 @@ process BATTENBERG_CORE {
     """
     bb() { battenberg.pl -p "\$1" -index "\$2" -outdir . ${refs}; }
 
-    cp -rL tmpBattenberg_base tmpBattenberg
+    # Copy the working directory, dereferencing links, without any impute/
+    # that a 1.5.0 run copied in. Only the phasing stages in impute_block read
+    # the panels, so link them for it and remove the links after.
+    mkdir tmpBattenberg
+    (set -o pipefail; tar -C tmpBattenberg_base -chf - --exclude=./impute . | tar -C tmpBattenberg -xf -)
+    mkdir tmpBattenberg/impute
+    for f in ${impute_dir}/*; do ln -sf "\$(readlink -f \$f)" tmpBattenberg/impute/; done
     ${impute_block}
+    rm -rf tmpBattenberg/impute
 
     bb combinebafs 1
     bb segmentphased 1
@@ -78,8 +86,12 @@ process BATTENBERG_CORE {
     // battenberg.pl, which a stub run has no business calling.
     def stub_overlay = run_impute_here ? '' : 'cp -rL chrom_files/*/. tmpBattenberg/'
     """
-    cp -rL tmpBattenberg_base tmpBattenberg
+    mkdir tmpBattenberg
+    (set -o pipefail; tar -C tmpBattenberg_base -chf - --exclude=./impute . | tar -C tmpBattenberg -xf -)
+    mkdir tmpBattenberg/impute
+    for f in ${impute_dir}/*; do ln -sf "\$(readlink -f \$f)" tmpBattenberg/impute/; done
     ${stub_overlay}
+    rm -rf tmpBattenberg/impute
     touch tmpBattenberg/${tumor_name}_subclones.txt tmpBattenberg/${tumor_name}_rho_and_psi.txt
     touch tmpBattenberg/${tumor_name}_subclones_chr1.png tmpBattenberg/${tumor_name}_genomewide_cn.png
     mkdir subclones_original

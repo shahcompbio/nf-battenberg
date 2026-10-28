@@ -51,7 +51,6 @@ workflow SUBCLONES {
         ignore_contigs_file,
         thousand_genomes_loc,
         impute_info,
-        impute_dir,
         is_male,
     )
 
@@ -65,6 +64,7 @@ workflow SUBCLONES {
             ignore_contigs_file,
             thousand_genomes_loc,
             impute_info,
+            impute_dir,
             is_male,
         ).chrom_files.map { _c, files -> files }.collect()
     }
@@ -81,6 +81,7 @@ workflow SUBCLONES {
         ignore_contigs_file,
         thousand_genomes_loc,
         impute_info,
+        impute_dir,
         is_male,
         !scatter_impute,
         assets.ascat_r,

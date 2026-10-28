@@ -22,11 +22,12 @@ process IMPUTE {
     path ignore_contigs_file
     path thousand_genomes_loc
     path impute_info
+    path impute_dir
     val is_male
 
     // The directory, not its contents. BATTENBERG_CORE stages these under
     // chrom_files/, so one entry per chromosome keeps the names distinct and
-    // keeps the progress/ and impute/ subdirectories intact for the overlay.
+    // keeps the progress/ subdirectory intact for the overlay.
     output:
     tuple val(chrom), path("chr${chrom}_out", type: 'dir'), emit: chrom_files
 
@@ -34,11 +35,15 @@ process IMPUTE {
     def male_flag = is_male ? '-is-male' : ''
     def stages = ['imputefromaf', 'impute', 'combineimpute', 'haplotypebafs', 'cleanuppostbaf', 'plothaplotypes']
     """
-    cp -rL tmpBattenberg_in tmpBattenberg
+    # Copy the working directory, dereferencing links, without any impute/
+    # that a 1.5.0 run copied in. Then link the panels for the stages below.
+    mkdir tmpBattenberg
+    (set -o pipefail; tar -C tmpBattenberg_in -chf - --exclude=./impute . | tar -C tmpBattenberg -xf -)
+    mkdir tmpBattenberg/impute
+    for f in ${impute_dir}/*; do ln -sf "\$(readlink -f \$f)" tmpBattenberg/impute/; done
 
-    # The copy above gives every file the current time, so a comparison against
-    # tmpBattenberg_in matches the whole tree. Stamp after it instead, and keep
-    # the stamp outside tmpBattenberg so find never returns it.
+    # Stamp after the copy and the links, so find below returns only what the
+    # stages write. Keep the stamp outside tmpBattenberg so find never returns it.
     touch .stamp
 
     for stage in ${stages.join(' ')}; do
@@ -55,11 +60,17 @@ process IMPUTE {
     mkdir chr${chrom}_out
     ( cd tmpBattenberg && find . -newer ../.stamp -type f -print0 ) \
         | ( cd tmpBattenberg && xargs -0 -r -I{} cp --parents {} ../chr${chrom}_out/ )
+    rm -rf tmpBattenberg/impute
     """
 
     stub:
     """
+    mkdir tmpBattenberg
+    (set -o pipefail; tar -C tmpBattenberg_in -chf - --exclude=./impute . | tar -C tmpBattenberg -xf -)
+    mkdir tmpBattenberg/impute
+    for f in ${impute_dir}/*; do ln -sf "\$(readlink -f \$f)" tmpBattenberg/impute/; done
     mkdir -p chr${chrom}_out/progress
     touch chr${chrom}_out/progress/impute_chr${chrom}.done
+    rm -rf tmpBattenberg/impute
     """
 }
