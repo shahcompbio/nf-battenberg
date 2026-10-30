@@ -1,10 +1,12 @@
 # nf-battenberg
 
 `nf-battenberg` calls somatic copy number from paired tumour/normal
-whole-genome sequencing. It runs [cgpBattenberg 1.4.0][battenberg] (the
-`battenberg.pl` pipeline) under Nextflow and adds the post-processing
-cgpBattenberg omits: an ASCAT re-plot, a subclone reorder, the Caveman
-copy-number inputs, and chromosome X copy number for male samples.
+whole-genome sequencing. It runs the stages of the [Battenberg 3.0.0][battenberg]
+R package under Nextflow, one short R script per stage in `bin/`, and adds
+what the Isabl app and Caveman read: the 68-field `{tumor}_subclones.txt`, a
+genome-wide plot per solution, and the Caveman copy-number inputs.
+`docs/battenberg-3.0.0.md` compares the output with the cgpBattenberg 1.4.0
+pipeline this one replaced.
 
 > **Background.** This is a manual fork of
 > [`papaemmelab/toil_battenberg`][toil] at commit `df113cb` on branch
@@ -30,21 +32,36 @@ copy-number inputs, and chromosome X copy number for male samples.
 ## Requirements
 
 - Nextflow 26.04 or later.
-- Docker or Singularity. Every process runs in `shahcompbio/nf-battenberg`,
-  built from this repo's `Dockerfile`: cgpBattenberg 1.4.0 (`battenberg.pl`,
-  `FitCopyNumber.R`, `fastPCF.R`), `samtools`, `impute2`, R, and Python 3.12
-  for `bin/*.py`. See [Container](#container).
-- A GRCh37d5 reference FASTA with its `.fai` index, and the five Battenberg
-  reference panels: `impute_info`, `impute_dir`, `thousand_genomes_loc`,
-  `prob_loci`, `ignore_contigs_file`. Pass `--refdir <dir>` to take all five
-  from one bundle by their conventional names (`impute/impute_info.txt`,
-  `impute/`, `1000genomesloci/`, `probloci.txt.gz`, `ignored-contigs.txt`), or
-  pass any panel flag to override its bundled default.
+- Docker or Singularity. Every process runs in
+  `shahcompbio/nf-battenberg:3.0.0`, built from this repo's `Dockerfile`:
+  Battenberg 3.0.0 on R 4.6, ASCAT 3.2.0, `impute2` 2.3.2, `samtools`, and
+  Python 3.12 with pandas and matplotlib for `bin/*.py`. See
+  [Container](#container).
+- The Battenberg reference bundle. Pass `--refdir <dir>` to take every panel
+  from it by its conventional name, or pass a panel flag to override one:
+
+  | Parameter | Default under `--refdir` |
+  |---|---|
+  | `--impute_info` | `impute/impute_info.txt` |
+  | `--impute_dir` | `impute/` |
+  | `--thousand_genomes_loc` | `1000genomesloci/` |
+  | `--prob_loci` | `probloci.txt.gz` |
+  | `--gc_correction_dir` | `battenberg_wgs_gc_correction_1000g_v3/` (`1000_genomes_GC_corr_chr_<c>.txt.gz`) |
+  | `--replic_timing_dir` | `battenberg_wgs_replic_correction_1000g_v3/` (`1000_genomes_replication_timing_chr_<c>.txt.gz`) |
+
+  The three paths in each `impute_info` row are relative, such as
+  `impute/ALL_..._chr1_impute.legend`. They resolve against the task
+  directory, where the pipeline stages `--impute_dir` as `impute/`.
+  Column 1 names the chromosome (`1`..`22`, `X`), and 3.0.0 names its
+  per-chromosome files after it. The production bundle names chromosome X
+  `chr23` (loci, alleles) and `chr_23` (GC, replication timing); the pipeline
+  links those names to `X` inside each task and never edits the bundle.
 
 ## Architecture
 
 `main.nf`, `subworkflows/local/`, and `modules/local/` are the pipeline.
-`cgpBattenberg` runs inside the processes and doesn't appear in the diagrams.
+The Battenberg R functions run inside the processes and don't appear in the
+diagrams.
 The Isabl `BATTENBERG` app is the production caller
 ([Isabl integration](#isabl-integration)); a manual run is the same pipeline
 without Isabl.
@@ -60,110 +77,115 @@ creates the `tmpBattenberg/` working directory; the other steps reuse it.
 ### Execution graph
 
 The same processes as a data-flow graph. It shows what the route map leaves
-out: `main.nf` branches on `--step`; `--scatter_impute` selects the 23-way
-`IMPUTE` scatter (the default) or phasing inside `BATTENBERG_CORE`; and
-`tmpBattenberg/` is one directory that every core process reads and writes,
-published to `outdir` so a later step can resume from it.
+out: `main.nf` branches on `--step`, phasing runs beside preprocessing, and
+the pipeline publishes `tmpBattenberg/` to `outdir` so a later step can resume from it.
 
 ```mermaid
 flowchart LR
     params[/"parameters"/]
     bams[/"tumour + normal BAM"/]
-    refs[/"reference + panels"/]
+    refs[/"reference bundle"/]
     outdir[/"outdir"/]
     tmp[("tmpBattenberg/")]
 
     step{"--step?"}
-    scatter{"--scatter_impute?"}
 
     read["READ_BAM_META"]
     ac["ALLELE_COUNT x46"]
-    baf["BAFLOG"]
+    pre["PREPROCESS"]
     imp["IMPUTE x23"]
     core["BATTENBERG_CORE"]
     refit["REFIT_CN"]
     fin["FINALISE"]
-    cav["CAVEMAN_INPUTS"]
 
     params --> step
     bams --> read
     bams --> ac
-    refs --> baf
+    refs --> ac
+    refs --> pre
     refs --> imp
-    refs --> core
 
     step -->|"subclones"| ac
     step -->|"refitcn / forcecn"| refit
     step -->|"finalise"| fin
 
     read --> ac
-    ac --> baf
-    baf -->|"create"| tmp
-    baf --> scatter
-    scatter -->|"true"| imp
-    scatter -->|"false"| core
-    tmp -->|"read/write"| imp
+    ac --> pre
+    ac --> imp
+    pre --> core
     imp --> core
-    tmp -->|"read/write"| core
+    core -->|"create"| tmp
     core --> outdir
 
     tmp -->|"resume"| refit
     tmp -->|"resume"| fin
     refit --> outdir
-    fin --> cav
     fin --> outdir
-    cav --> outdir
 ```
 
-*Parallelogram: a pipeline input or output. Cylinder: the shared working
+*Parallelogram: a pipeline input or output. Cylinder: the published working
 directory. Diamond: a branch on a parameter.*
 
 ## Stages
 
 | Sub-command | Runs |
 |---|---|
-| `subclones` | Allele counts, BAF/LogR, phasing, segmentation, fit, subclones. |
-| `refitcn` | Recompute rho/psi from a named segment, then refit and rerun the subclones stage. |
-| `forcecn` | Refit and rerun the subclones stage with a supplied rho/psi. |
-| `finalise` | Produce the copy-number VCF and the Caveman inputs from a chosen solution. |
+| `subclones` | Allele counts, BAF/LogR with GC and replication-timing correction, phasing, segmentation, fit, subclones. |
+| `refitcn` | Compute rho/psi from a named segment, then refit around it and call subclones again. |
+| `forcecn` | Refit around a supplied rho/psi and call subclones again. |
+| `finalise` | Publish the accepted solution, the intermediates, and the Caveman inputs. |
 
-The pipeline reads each sample's name from its BAM `SM` tag.
+The pipeline reads each sample's name from its BAM `SM` tag. Each R stage is
+one script in `bin/` that calls the 3.0.0 functions with the settings of
+3.0.0's `battenberg()` wrapper: segmentation gamma 10, `max_rho` 1.0, grid
+search off. The wrapper itself isn't used, because it can't refit and phases
+every chromosome in one task.
 
-`subclones` runs `battenberg.pl -p <stage> -index <n>` once per stage:
-
-| # | Stage | Scatter | Process |
+| Stage | Tasks | Process | Battenberg 3.0.0 calls |
 |---|---|---|---|
-| 1-3 | Allele count | 46 (23 chromosomes x 2 samples) | `ALLELE_COUNT`. A Nim counter replaces cgpBattenberg's `alleleCounter`. |
-| 4 | `baflog` | 1 | `BAFLOG`. Creates `tmpBattenberg/`. |
-| 5-10 | `imputefromaf` through `plothaplotypes` | 23 (one per chromosome) | `IMPUTE`, or inline in `BATTENBERG_CORE` when `--scatter_impute false`. |
-| 11-14 | `combinebafs`, `segmentphased`, `fitcn`, `subclones` | 1 | `BATTENBERG_CORE`. Fit, call, ASCAT re-plot, subclone-column reorder. |
+| Allele count | 46 (23 chromosomes x 2 samples) | `ALLELE_COUNT` | None. A Nim counter reads the `chr1`..`chr23` loci and writes `chrX` for index 23. |
+| Preprocessing | 1, 40 GB | `PREPROCESS` | `getBAFsAndLogRs`, `gc.correct.wgs` (`bin/battenberg_preprocess.R`). Writes `{tumor}.tumour.png`, `{tumor}.germline.png`. |
+| Phasing | 23, one per chromosome | `IMPUTE` | `run_haplotyping` with `impute2` (`bin/battenberg_phase.R`). For a male, only the pseudo-autosomal rows of X phase. Runs beside `PREPROCESS`. |
+| Fit | 1 | `BATTENBERG_CORE` | `combine.baf.files`, `segment.baf.phased`, `fit.copy.number`, `callSubclones`, `callChrXsubclones` (male), `make_posthoc_plots`, `cnfit_to_refit_suggestions` (`bin/battenberg_fit.R`). Then `bin/reorder_subclones.py` and `bin/plot_genomewide_cn.py`. |
 
-`refitcn` and `forcecn` run in `REFIT_CN`: it removes the `callsubclones`
-progress marker, reruns stage 14 with the new rho/psi, and saves the result
-to `subclones_chr*/` or `subclones_rho*/`. `finalise` runs in `FINALISE` then
-`CAVEMAN_INPUTS`: it stages the chosen solution, sorts the segment files,
-tars the intermediates, runs `battenberg.pl -p finalise`, and writes the
-Caveman inputs (with chromosome X copy number for a male sample).
+`refitcn` and `forcecn` run in `REFIT_CN`. It copies `tmpBattenberg/`, reuses
+its segmentation, and runs `bin/battenberg_fit.R` with the preset rho and psi:
+`fit.copy.number(use_preset_rho_psi = TRUE)` then `callSubclones`. 3.0.0
+searches a window of 5 % of the rho and ploidy ranges around the preset, so
+the fit lands near the preset, not on it, and 3.0.0 recomputes ploidy from
+the new profile. The result goes to `subclones_chr*/` or `subclones_rho*/`.
+
+`finalise` runs in `FINALISE`. It copies the chosen solution over
+`tmpBattenberg/` and publishes it as the top-level files Isabl reads, tars the
+intermediates, and writes the Caveman inputs: tumour copy number
+`nMaj1_A + nMin1_A` per segment, segments without a copy number skipped, and
+normal copy number 2, or 1 on X for a male.
+
+The pipeline fixes the preprocessing seed and the subclone bootstrap seed at
+1, so a rerun on the same input gives the same output.
 
 ### Output contract
 
 Every file goes into `--outdir`. `tmpBattenberg/` and the `subclones_*/`
 directories stay there too, so a later step can resume from them.
-`tmpBattenberg/` holds no impute reference panels: the phasing stages link
-them into `tmpBattenberg/impute/` only while they run. A later step doesn't
-carry forward the `impute/` copy that a 1.5.0 analysis left there.
+`tmpBattenberg/` holds the 3.0.0 working files of the latest attempt. It holds
+no allele counts and no impute panels.
 
 | File | Step |
 |---|---|
-| `{tumor}_subclones.txt` | `subclones` |
-| `{tumor}_rho_and_psi.txt` (the `FRAC_GENOME` line holds purity, ploidy) | `subclones`, `refitcn`, `forcecn` |
-| `*Tumor*.png` (and `*_original.png`), `*Germline*.png`, `*distance.png` | `subclones` |
-| `*_subclones_chr{1..22,X,Y}.png` | `subclones` |
-| `{tumor}_genomewide_cn.png` (also in each `subclones_*/`) | `subclones`, `refitcn`, `forcecn` |
-| `{tumor}_battenberg_cn.vcf.gz`, `intermediates.tar.gz` | `finalise` |
-| `CAVEMAN_NCONTAMINATION.txt`, `{tumor}_caveman_{tumour,normal}_cn_input.txt` | `finalise` |
-| `subclones_original/`, `subclones_chr*/`, `subclones_rho*/` | `subclones`, `refitcn`, `forcecn` |
+| `{tumor}_subclones.txt`: 68 fields, rebuilt from `_copynumber_extended.txt`, masked segments `NA` | `subclones`, `finalise` |
+| `{tumor}_rho_and_psi.txt`: the `FRAC_GENOME` row holds purity as `rho` | `subclones`, `finalise` |
+| `{tumor}_purity_ploidy.txt`: `purity ploidy psi`, the profile ploidy that Isabl reports | `subclones`, `finalise` |
+| `{tumor}.tumour.png`, `{tumor}.germline.png`, `{tumor}_distance.png`, `{tumor}_BattenbergProfile_{average,subclones}.png`, `{tumor}_copynumberprofile.png`, `{tumor}_nonroundedprofile.png`, `{tumor}_alleleratio.png`, `{tumor}_coverage.png`, `{tumor}_chr*_heterozygousData.png` | `subclones` |
+| `{tumor}_subclones_chr{1..22,X}.png` | `subclones`, `finalise` (the solution's) |
+| `{tumor}_genomewide_cn.png`, also in each `subclones_*/` | `subclones`, `refitcn`, `forcecn`, `finalise` |
+| `subclones_original/`, `subclones_chr*/`, `subclones_rho*/`: the plots, `_rho_and_psi.txt`, `_purity_ploidy.txt`, `_subclones.txt`, `_copynumber*.txt` | `subclones`, `refitcn`, `forcecn` |
+| `intermediates.tar.gz`, `CAVEMAN_NCONTAMINATION.txt`, `{tumor}_caveman_{tumour,normal}_cn_input.txt` | `finalise` |
 | `.script.sh`, `pipeline_info/execution_{report,timeline}*.html` | all (the app surfaces these) |
+
+Gone since 1.5.0: `{tumor}_battenberg_cn.vcf.gz`, `*_original.png`, the
+`*Tumor*.png` and `*Germline*.png` names, and the top-level
+`{tumor}_mutantLogR.tab`. No step resumes from a 1.x `tmpBattenberg/`.
 
 ## Running locally
 
@@ -191,30 +213,23 @@ Required parameters:
 
 - **`--tumor_bam`, `--normal_bam`**: indexed WGS BAMs, each with its `.bai`
   alongside.
-- **`--reference`**: the GRCh37d5 FASTA, with its `.fai` alongside.
 - **`--sex`**: `MALE` or `FEMALE`.
-- **`--impute_info`, `--impute_dir`, `--thousand_genomes_loc`,
-  `--prob_loci`, `--ignore_contigs_file`**: the five Battenberg reference
-  panels.
+- **`--refdir`**, or each panel flag from [Requirements](#requirements).
 - **`--outdir`**: the output directory. Nextflow creates it if it's missing.
 
 ```bash
 nextflow run shahcompbio/nf-battenberg -r main -profile singularity \
     --step subclones \
-    --tumor_bam tumour.bam --normal_bam normal.bam \
-    --reference gr37.fasta --sex MALE \
-    --impute_info impute_info.txt --impute_dir impute/ \
-    --thousand_genomes_loc 1000genomesloci/ --prob_loci probloci.txt.gz \
-    --ignore_contigs_file ignored-contigs.txt \
-    --outdir out/
+    --tumor_bam tumour.bam --normal_bam normal.bam --sex MALE \
+    --refdir battenberg/ --outdir out/
 ```
 
-Output: the copy-number profile, the `rho_and_psi` purity and ploidy
-estimate, the per-chromosome plots, and the `tmpBattenberg/` directory.
+Output: the copy-number profile, the purity and ploidy in `rho_and_psi` and
+`purity_ploidy`, the plots, and the `tmpBattenberg/` directory.
 
 ### refitcn and forcecn (optional)
 
-Both take the `subclones` inputs plus:
+Both take the BAMs, `--sex` and `--impute_info` (or `--refdir`) plus:
 
 - **`--prior_outdir`**: the `subclones` output directory to resume from.
 - `refitcn`: **`--chromosome`, `--start_position`, `--major_allele`,
@@ -227,40 +242,34 @@ identify a segment with a known copy-number state:
 ```bash
 nextflow run shahcompbio/nf-battenberg -r main -profile singularity \
     --step refitcn --prior_outdir out/ --outdir out/ \
-    --tumor_bam tumour.bam --normal_bam normal.bam \
-    --reference gr37.fasta --sex MALE \
-    --impute_info impute_info.txt --impute_dir impute/ \
-    --thousand_genomes_loc 1000genomesloci/ --prob_loci probloci.txt.gz \
-    --ignore_contigs_file ignored-contigs.txt \
+    --tumor_bam tumour.bam --normal_bam normal.bam --sex MALE \
+    --refdir battenberg/ \
     --chromosome 1 --start_position 765595 --major_allele 2 --minor_allele 3
 ```
 
 `refitcn` writes `subclones_chr{chr}_pos{pos}_maj{maj}_min{min}/`; `forcecn`
 writes `subclones_rho{rho}_psi{psi}/`. Repeat with a different segment or
-rho/psi to produce another solution.
+rho/psi to produce another solution. The fit lands near the requested
+rho/psi, not on it: read the new `_rho_and_psi.txt` and `_purity_ploidy.txt`.
 
 ### finalise
 
-Takes the `subclones` inputs plus:
+Takes the BAMs and `--sex` plus:
 
 - **`--prior_outdir`**: the `subclones` output directory.
 - **`--subclones_dir`**: the solution directory to finalise.
-- **`--assembly`, `--species`**: `GRCH37D5`, `HUMAN`.
 
 ```bash
 nextflow run shahcompbio/nf-battenberg -r main -profile singularity \
     --step finalise --prior_outdir out/ --outdir out/ \
-    --tumor_bam tumour.bam --normal_bam normal.bam \
-    --reference gr37.fasta --sex MALE \
-    --impute_info impute_info.txt --impute_dir impute/ \
-    --thousand_genomes_loc 1000genomesloci/ --prob_loci probloci.txt.gz \
-    --ignore_contigs_file ignored-contigs.txt \
-    --subclones_dir out/subclones_chr1_pos765595_maj2_min3 \
-    --assembly GRCH37D5 --species HUMAN
+    --tumor_bam tumour.bam --normal_bam normal.bam --sex MALE \
+    --refdir battenberg/ \
+    --subclones_dir out/subclones_chr1_pos765595_maj2_min3
 ```
 
-Output: `{tumour}_battenberg_cn.vcf.gz`, `intermediates.tar.gz`, the Caveman
-copy-number inputs, and `CAVEMAN_NCONTAMINATION.txt`.
+Output: the solution's `_subclones.txt`, `_rho_and_psi.txt`,
+`_purity_ploidy.txt` and plots at the top level, `intermediates.tar.gz`, the
+Caveman copy-number inputs, and `CAVEMAN_NCONTAMINATION.txt`.
 
 ## Isabl integration
 
@@ -276,9 +285,9 @@ until someone updates it to match:
 - any output filename in the [Output contract](#output-contract), including
   the per-solution `*_genomewide_cn.png`
 - the `--step` values
-- the panel layout under `--refdir` (`impute/impute_info.txt`, `impute/`,
-  `1000genomesloci/`, `probloci.txt.gz`, `ignored-contigs.txt`); the app's
-  cluster profile sets `params.refdir` to the bundle directory and nothing else
+- the panel layout under `--refdir` (see [Requirements](#requirements)). The
+  app's cluster profile sets `params.refdir` to the bundle directory and
+  nothing else
 - the process names in `nextflow.config`. A cluster profile on the app side
   overrides `process.container` and can select a process by name, so a rename
   silently drops that override.
@@ -298,9 +307,9 @@ Source of truth on the app side:
 `isabl apps-*` only lists an app once the API knows about it. Before the first
 run:
 
-1. **Install the app.** The `BATTENBERG` classes at `1.5.0` live on the
-   `nf-battenberg` branch of `papaemmelab/isabl_apps` (merge it, or install the
-   branch). In that checkout run `isabl-apps update-imports`, then add
+1. **Install the app.** The `BATTENBERG` classes at `3.0.0` live on the
+   `battenberg_3.0.0` branch of `papaemmelab/isabl_apps` (merge it, or install
+   the branch). In that checkout run `isabl-apps update-imports`, then add
    `BATTENBERG` to the client's `INSTALLED_APPLICATIONS` in the Isabl API. That
    is a database action, not a repo change. `isabl_apps` must be importable in
    the environment where `isabl` runs.
@@ -309,19 +318,14 @@ run:
    partition, the Singularity block, `process.container` (the `.sif` path), and
    `params.refdir` (the panel bundle). Read it and correct the paths for your
    site. To run on a different cluster, copy it to `<cluster>.config` and point
-   the app's `nf_config` setting at the copy. Nothing else changes.
-
-   The app resolves one value outside that file: `reference`, from the
-   assembly's reference-data registry. `genome_fasta` is normally registered
-   already — `conpair`, `bwa_mem` and others use it. Confirm with:
-
-   ```bash
-   isabl get-reference GRCh37 --resources
-   ```
+   the app's `nf_config` setting at the copy. Nothing else changes. The bundle
+   at `refdir` must hold the two 3.0.0 folders,
+   `battenberg_wgs_gc_correction_1000g_v3/` and
+   `battenberg_wgs_replic_correction_1000g_v3/`, beside the 1.x panels.
 
 3. **Place the Singularity image** at the `process.container` path in the
    cluster profile,
-   `/data1/shahs3/isabl_data_lake/software/sifs/wgs/nf-battenberg-1.5.0.sif`
+   `/data1/shahs3/isabl_data_lake/software/sifs/wgs/nf-battenberg-3.0.0.sif`
    (see [Container](#container)).
 4. **Clone this repo to shared storage** at the app's `nf_battenberg` path:
 
@@ -337,12 +341,12 @@ run:
 There is no `patch-settings` step. Every setting the app needs is a default in
 `apps/battenberg/apps.py`, so the app runs with an empty settings row.
 
-**Upgrading from an earlier `1.5.0`?** Clear the stored row once per client.
-Isabl rejects a stored key the app no longer declares, and a row written before
-this change still holds `nf_profile`, `nf_battenberg_sif` and
-`battenberg_refdir`. Leave it and the app stops with
-`Got unexpected setting 'nf_profile' for 'App Settings'`. A fresh client starts
-empty and skips this, as does a later `VERSION`.
+**Stored row with a removed key?** Isabl rejects a stored key the app no
+longer declares; 3.0.0 no longer declares `reference`. A new `VERSION` starts
+with an empty row, so this only bites a row written for 3.0.0 before the key
+went away. The app then stops with
+`Got unexpected setting '<key>' for 'App Settings'`. Clear the row once per
+client:
 
 ```bash
 python -c "
@@ -406,15 +410,15 @@ Run them in order. The command name is `battenberg-<version>_<step>`; the group
 is `apps-<assembly>`. Review the `subclones_*/` plots before `finalise`.
 
 ```bash
-isabl apps-grch37 battenberg-1.5.0_subclones -p <TUMOR> <NORMAL> --commit
+isabl apps-grch37 battenberg-3.0.0_subclones -p <TUMOR> <NORMAL> --commit
 
 # then, only if the automatic fit needs correcting, one of:
-isabl apps-grch37 battenberg-1.5.0_refitcn -p <TUMOR> <NORMAL> \
+isabl apps-grch37 battenberg-3.0.0_refitcn -p <TUMOR> <NORMAL> \
     -chr <CHR> -pos <STARTPOS> -mja <MAJOR_CN> -mna <MINOR_CN> --commit
-isabl apps-grch37 battenberg-1.5.0_forcecn -p <TUMOR> <NORMAL> \
+isabl apps-grch37 battenberg-3.0.0_forcecn -p <TUMOR> <NORMAL> \
     --rho <PURITY> --psi <PLOIDY> --commit
 
-isabl apps-grch37 battenberg-1.5.0_finalise -p <TUMOR> <NORMAL> \
+isabl apps-grch37 battenberg-3.0.0_finalise -p <TUMOR> <NORMAL> \
     --subclones-directory <SOLUTION_DIR> --commit
 #   or --subclones-original instead of --subclones-directory
 ```
@@ -486,14 +490,13 @@ not from the Nextflow work directory.
 | `step` | all | `subclones` \| `refitcn` \| `forcecn` \| `finalise` |
 | `outdir` | all | the analysis directory, already created |
 | `tumor_bam`, `normal_bam` | all | registered indexed BAMs; the `.bai` is alongside each |
-| `reference` | all | the GRCh37d5 FASTA; the `.fai` is alongside it |
-| `refdir` | all | the Battenberg panel bundle directory; the five panels below default to conventional paths inside it. The app sets it in the cluster profile, not here: `-params-file` outranks a config `params` block, so a value in both would hide the profile's |
-| `ignore_contigs_file`, `prob_loci`, `thousand_genomes_loc`, `impute_info`, `impute_dir` | all | the five reference panels; each overrides its `refdir`-derived default when set |
+| `refdir` | all | the Battenberg panel bundle directory; the six panels below default to conventional paths inside it. The app sets it in the cluster profile, not here: `-params-file` outranks a config `params` block, so a value in both would hide the profile's |
+| `prob_loci`, `thousand_genomes_loc`, `impute_info`, `impute_dir`, `gc_correction_dir`, `replic_timing_dir` | all | the six reference panels; each overrides its `refdir`-derived default when set. The app sets none of them |
 | `sex` | all | `MALE` \| `FEMALE` |
 | `prior_outdir` | `refitcn`, `forcecn`, `finalise` | equals `outdir`; the `tmpBattenberg/` to resume from |
 | `chromosome`, `start_position`, `major_allele`, `minor_allele` | `refitcn` | the named segment |
 | `rho`, `psi` | `forcecn` | the forced purity and ploidy |
-| `species`, `assembly`, `subclones_dir` | `finalise` | `HUMAN`, `GRCH37D5`, the chosen solution directory |
+| `subclones_dir` | `finalise` | the chosen solution directory |
 
 ### Results and lifecycle
 
@@ -503,8 +506,12 @@ analysis after the run finishes.
 
 - A `finalise` analysis reaches `FINISHED`. Every other step stops at
   `IN_PROGRESS` for a person to review the `subclones` plots.
-- A partial run with no `rho_and_psi.txt` yet is a valid `IN_PROGRESS`
+- A partial run with no `purity_ploidy.txt` yet is a valid `IN_PROGRESS`
   result, not a failure.
+- `purity` and `ploidy` come from `{tumor}_purity_ploidy.txt`: the profile
+  ploidy, not the `FRAC_GENOME` `ploidy` column of `_rho_and_psi.txt`.
+  `IN_PROGRESS` reads `tmpBattenberg/` (the latest attempt); `FINISHED` reads
+  the top level (the accepted solution).
 - Once `subclones` has a result, Isabl won't rerun it without an explicit
   force.
 - On success Isabl launches Brass and Caveman on the pair; Caveman reads the
@@ -524,7 +531,7 @@ export JAVA_HOME="$HOME/.sdkman/candidates/java/21-tem"   # Nextflow needs this 
 ```
 
 - **`nextflow lint -o concise .`**: strict-syntax check on every `.nf` file.
-- **`nf-test test`**: stub run of all four sub-commands (5 tests). The stub
+- **`nf-test test`**: stub run of all four sub-commands (4 tests). The stub
   blocks `touch` the output filenames, so this asserts the process graph and
   the output contract. It sets up the per-step parameters itself.
 - **`nextflow run . -stub -profile test --step subclones`**: one stub run.
@@ -535,61 +542,52 @@ export JAVA_HOME="$HOME/.sdkman/candidates/java/21-tem"   # Nextflow needs this 
   set for each.
 - **`pytest tests/test_bin.py`**: runs each `bin/*.py --self-check`.
 
-**Real cgpBattenberg, tiny data.** `tests/mini/` is a ~7 MB synthetic
-tumour/normal pair (23 short chromosomes, a CN gain on chr2, a loss on chr5)
-that runs the actual toolchain in `nf-battenberg:prod`:
+**Real 3.0.0, small data.** `tests/mock/run.sh` runs the real
+`BATTENBERG_CORE`, `REFIT_CN` (`forcecn` and `refitcn`) and `FINALISE`
+scripts in the 3.0.0 image on the first 20 Mb of chromosome 18 from a local
+chr18 run, in under a minute. It checks the rebuilt 68-field table, that a
+refit lands within the search window of its preset, that `finalise` publishes
+the accepted solution and not the latest attempt, and the Caveman inputs:
 
 ```bash
-nextflow run . -profile mini --step subclones                        # ~90 s under amd64 emulation
-nf-test test --config tests/integration/nf-test.config               # the same run, asserted
+PYTHON=<python with pandas> tests/mock/run.sh [CHR18_WORK_DIR] [OUT_DIR]
 ```
 
-`subclones`, `forcecn`, and `refitcn` run the real `battenberg.pl`, `impute2`,
-and ASCAT R, and they land differential copy-number calls on chr2 and chr5.
-`finalise` reaches `battenberg_CN_to_VCF.pl` and then needs a sample with
-realistic allelic imbalance. See `tests/mini/README.md`. A cluster run against
-a known real sample is still the only check of call accuracy.
+It doesn't cover `PREPROCESS`, `IMPUTE`, or chromosome X; a genome-wide run
+is still the check of those.
 
 ### Container
 
-`Dockerfile` builds `shahcompbio/nf-battenberg:1.5.0`:
+`Dockerfile` builds `shahcompbio/nf-battenberg:3.0.0`:
 
 ```bash
 docker buildx build --target prod --platform=linux/amd64 \
-    -t shahcompbio/nf-battenberg:1.5.0 .
+    -t shahcompbio/nf-battenberg:3.0.0 .
 ```
 
-It copies the cgpBattenberg 1.4.0 toolchain out of a known-good image
-(`papaemmelab/docker-cgp:v1.1`, ~3.5 GB, seven CGP pipelines) onto a clean
-single-purpose base and adds the Python that `bin/*.py` needs. The result is
-about 390 MB.
-`docker buildx build --target test` builds it and runs a smoke check
-(`battenberg.pl`, `impute2`, `samtools`, `Rscript`, the `copynumber` R
-package, `pandas`, `matplotlib`). `docker/RECIPE.md` records the from-source
-recipe, for dropping the build-time dependency on `papaemmelab/docker-cgp`
-later.
+It installs Battenberg 3.0.0 from GitHub at a pinned commit, with ASCAT 3.2.0,
+`impute2` 2.3.2 (checksum pinned), `alleleCounter`, `samtools`, and Python 3
+with pandas and matplotlib from Ubuntu 24.04. It needs no build context. The
+result is about 365 MB. `docker buildx build --target test` builds it and runs
+a smoke check (`impute2`, `samtools`, `library(Battenberg)`, `pandas`,
+`matplotlib`).
 
 **On HPC.** Compute nodes can't reach Docker Hub, so the pipeline runs a
 Singularity image instead. Build the prod image for `linux/amd64`, then:
 
 ```bash
-docker save shahcompbio/nf-battenberg:1.5.0 -o nf-battenberg-1.5.0.tar
-scp nf-battenberg-1.5.0.tar <hpc>:<some dir>/
-ssh <hpc> "cd <some dir> && singularity build nf-battenberg-1.5.0.sif \
-    docker-archive://nf-battenberg-1.5.0.tar"
+docker save shahcompbio/nf-battenberg:3.0.0 -o nf-battenberg-3.0.0.tar
+scp nf-battenberg-3.0.0.tar <hpc>:<some dir>/
+ssh <hpc> "cd <some dir> && singularity build nf-battenberg-3.0.0.sif \
+    docker-archive://nf-battenberg-3.0.0.tar"
 ```
 
 Put the `.sif` at the `process.container` path in the Isabl app's cluster
 profile, `apps/battenberg/iris.config` (default
-`/data1/shahs3/isabl_data_lake/software/sifs/wgs/nf-battenberg-1.5.0.sif`).
+`/data1/shahs3/isabl_data_lake/software/sifs/wgs/nf-battenberg-3.0.0.sif`).
 That profile loads after this repo's `nextflow.config`, so the `.sif` replaces
-the Docker tag. The `docker`, `singularity`, and `mini` profiles keep using the
-tag for local runs.
-
-Why not build 1.4.0 from source now: it's a 2016-era Sanger stack (Ubuntu
-16.04, perl 5.18.4, samtools 0.1.20) with no upstream Dockerfile. cgpBattenberg
-3.x does have one, but 3.x is a different pipeline: it takes `-gender` instead
-of `-is-male` and runs an extra `gccorrect` stage.
+the Docker tag. The `docker` and `singularity` profiles keep using the tag for
+local runs.
 
 ### Other
 
@@ -600,7 +598,7 @@ of `-is-male` and runs an extra `gccorrect` stage.
 - Commit messages: one line, [Conventional Commits][conventional-commits],
   scope from `SCOPES.md`.
 
-[battenberg]: https://github.com/cancerit/cgpBattenberg/releases/tag/1.4.0
+[battenberg]: https://github.com/Wedge-lab/battenberg/releases/tag/v3.0.0
 [toil]: https://github.com/papaemmelab/toil_battenberg
 [isabl]: https://docs.isabl.io/
 [conventional-commits]: https://www.conventionalcommits.org/

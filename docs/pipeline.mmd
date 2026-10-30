@@ -11,7 +11,7 @@
 %%metro line: finalise | finalise | #7570b3
 %%metro files: bams_in | BAM | tumour + normal
 %%metro file: params_in | JSON | nf-params.json
-%%metro file: refs_in | FASTA | reference + 5 panels
+%%metro file: refs_in | DIR | reference bundle
 %%metro dir: tmp_out | tmpBattenberg/
 %%metro dir: tmp_r | tmpBattenberg/
 %%metro dir: tmp_f | tmpBattenberg/
@@ -36,16 +36,17 @@ graph LR
     subgraph subclones_wf [subclones]
         refs_in[ ]
         allele_count[ALLELE_COUNT x46]
-        baflog[BAFLOG]
+        preprocess[PREPROCESS]
         impute[IMPUTE x23]
         battenberg_core[BATTENBERG_\nCORE]
         tmp_out[ ]
         out_s[ ]
         refs_in -->|subclones| allele_count
-        allele_count -->|subclones| baflog
-        baflog -->|subclones| impute
+        allele_count -->|subclones| preprocess
+        allele_count -->|subclones| impute
+        preprocess -->|subclones| battenberg_core
         impute -->|subclones| battenberg_core
-        baflog -->|subclones| tmp_out
+        battenberg_core -->|subclones| tmp_out
         battenberg_core -->|subclones| out_s
     end
 
@@ -60,11 +61,9 @@ graph LR
     subgraph finalise_wf [finalise]
         tmp_f[ ]
         finalise_p[FINALISE]
-        caveman_inputs[CAVEMAN_INPUTS]
         out_f[ ]
         tmp_f -->|finalise| finalise_p
-        finalise_p -->|finalise| caveman_inputs
-        caveman_inputs -->|finalise| out_f
+        finalise_p -->|finalise| out_f
     end
 
     read_meta -->|subclones| allele_count

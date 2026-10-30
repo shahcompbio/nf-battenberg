@@ -582,9 +582,82 @@ almost every segment, and the human review before `finalise` should catch the sa
 gain-or-loss choice comes from the fit, not from the data, so the 1.4.x and 3.0.0 numbers for this
 sample can't show which version is closer to the truth.
 
+## Implementation
+
+The `battenberg_3.0.0` branches of `nf-battenberg` and `isabl_apps` implement the decisions
+recorded under [Open questions](#open-questions). `README.md` has the stage table, the output
+contract, and the parameters. In short: each stage is a short R script in `bin/` that calls the
+3.0.0 functions with the `battenberg()` defaults; phasing stays a 23-way scatter and now runs
+beside preprocessing; `REFIT_CN` calls `fit.copy.number` with a preset; `FINALISE` also writes the
+Caveman inputs. The image is `shahcompbio/nf-battenberg:3.0.0`, and the app is `BATTENBERG`
+3.0.0, changed in place.
+
+### Fixed defects
+
+- **`finalise` publishes the accepted solution.** It copies the chosen `subclones_*/` over
+  `tmpBattenberg/` and publishes its `_subclones.txt`, `_rho_and_psi.txt`, `_purity_ploidy.txt`,
+  and plots at the top level, which is what the app reads after success.
+- **`forcecn` refits.** Both `refitcn` and `forcecn` run `fit.copy.number(use_preset_rho_psi =
+  TRUE)` and `callSubclones`, so the profile, `psi`, and ploidy come from the new fit.
+  The pipeline no longer has `rho_psi.py force` or the `.pre_forcecn.txt` backup.
+- **The app reports the profile ploidy** from `_purity_ploidy.txt`.
+
+### Breaks that ship
+
+| Break | What changes |
+|---|---|
+| Source of ploidy | `ploidy` reads `_purity_ploidy.txt`: 1.74 against 2.44 from `FRAC_GENOME` on the genome-wide sample. New optional result key `purity_ploidy`. |
+| Plot names | `target_png` and `normal_png` match `<t>.tumour.png` and `<t>.germline.png`. The pipeline no longer writes `*_original.png`. |
+| Copy-number VCF | Dropped from the contract with `cgpVcf`, PCAP, and the `perl` stack. No Isabl consumer reads it. |
+| Caveman inputs | Built from the rebuilt `_subclones.txt`: `nMaj1_A + nMin1_A`, masked rows skipped, male X normal copy number 1. Male X rows come from `callChrXsubclones`, which replaces `calc_chrX_cn.R`. |
+| Masked segments | Stay `NA` in `_subclones.txt`; the FGA table and the Caveman inputs skip them. |
+| `tmpBattenberg/` | Holds the 3.0.0 working files, no allele counts, no impute panels. No step resumes from a 1.x analysis. |
+| Reference bundle | Needs `battenberg_wgs_gc_correction_1000g_v3/` and `battenberg_wgs_replic_correction_1000g_v3/` under `refdir`. The pipeline links the `chr23` and `chr_23` files to `X` inside each task. |
+| Fixed seeds | Preprocessing and the subclone bootstrap use seed 1, so reruns repeat exactly. `battenberg()` seeds `callSubclones` from the clock. |
+| Parameters | `--reference`, `--ignore_contigs_file`, `--scatter_impute`, `--species`, and `--assembly` no longer exist; the app stops passing them. |
+| Refit fidelity | A refit lands near the preset, within 5 % of the rho and ploidy ranges. The ploidy bounds widen to include the preset. |
+| `intermediates.tar.gz` | Also holds `_mutantLogR_gcCorrected.tab`. |
+
+### Validation
+
+The lead ruled out genome-scale runs for this step. These checks ran on 2026-10-30:
+
+- `nextflow lint -o concise .`: 13 files, no errors.
+- `nf-test test`: 4 stub tests pass (`subclones`, `refitcn`, `forcecn`, `finalise`).
+- `nextflow run . -stub -profile test --step subclones`: 72 tasks succeed (1 + 46 + 1 + 23 + 1).
+- `pytest tests/test_bin.py`: 5 self-checks pass. App `tests/test_battenberg.py`: 30 pass.
+- `tests/mock/run.sh`: the real `BATTENBERG_CORE`, `REFIT_CN`, and `FINALISE` scripts in the
+  3.0.0 image, on the first 20 Mb of chr18 from the chr18 run, in about 40 seconds:
+
+  | Solution | rho | psi | ploidy |
+  |---|---|---|---|
+  | `subclones_original` | 0.4200 | 3.9481 | 4.0000 |
+  | `forcecn` 0.5 / 3.0 | 0.5000 | 3.9540 | 4.0000 |
+  | `refitcn` chr18:18559675 2+1 | 0.6316 | 1.9757 | 2.0000 |
+
+  The rebuilt `_subclones.txt` has 68 fields in every solution. `finalise` of
+  `subclones_original`, run after `forcecn`, publishes the original files, not the `forcecn`
+  attempt left in `tmpBattenberg/`. The Caveman tumour rows equal `nMaj1_A + nMin1_A`, the
+  contamination equals 1 - rho, and `intermediates.tar.gz` holds the GC-corrected LogR.
+
+These numbers check the wiring, not the science: the slice has no copy-number change, so its fit
+means nothing. The `refitcn` check uses a copy of the solution with the second segment edited to
+look like a 2+1 gain, because no real segment of the slice gives a valid preset.
+
+Not covered yet: the real `PREPROCESS` and `IMPUTE` scripts, the chrX links, `callChrXsubclones`
+for a male, masked `NA` rows from real data, and a full pipeline run. The genome-wide run
+predates the new scripts.
+
+One finding: a preset with rho near 0.015, from asking a balanced segment for 4+3, stops
+`fit.copy.number` in `clonal_findcentroid.plot` with `wrong sign in 'by' argument`. The task
+fails and publishes nothing. `rho_psi.py` accepts any rho in 0 to 1, so a reviewer who picks a
+bad segment gets this error instead of a clear message.
+
 ## Open questions
 
-Nobody could verify the following on this machine, or they need a decision from the project lead:
+Nobody could verify the following on this machine, or they need a decision from the project lead.
+Items marked **Decided** record the lead's decision; [Implementation](#implementation) applies
+them.
 
 1. **No clean genome-wide test yet.** The chr18 run checks a balanced chromosome only, and the
    genome-wide run's sample has an ambiguous genome-wide signal; see
@@ -592,32 +665,32 @@ Nobody could verify the following on this machine, or they need a decision from 
    test the fit.
 2. **Answered: `impute2` with an empty `-seed`.** The chr18 run shows that `impute2` accepts it
    and uses seed 0, so phasing works and repeats exactly.
-3. **`impute2` or Beagle5.** Beagle needs a GRCh37 `bref3` panel, PLINK maps, a jar, and a Java
+3. **Decided: `impute2`** with production panels, no Beagle. **`impute2` or Beagle5.** Beagle needs a GRCh37 `bref3` panel, PLINK maps, a jar, and a Java
    that accepts `-XX:+UseParallelOldGC`, and `javajre` doesn't reach it. Which engine to adopt?
 4. **Answered: production `impute_info.txt`.** It names X `X` in column 1, like the upstream file.
    It has three X rows, with the two pseudoautosomal regions flagged `1` and the rest of X flagged
    `0`. Its paths are relative (`impute/...`). Both files list the same 1000 Genomes phase-1
    integrated v3 panels.
-5. **GC files against production loci.** On chr18, all 1,042,322 LogR points kept a GC value, so
+5. **Decided: the pipeline links `chr_23` to `chr_X` inside each task, no bundle edits.** **GC files against production loci.** On chr18, all 1,042,322 LogR points kept a GC value, so
    coverage holds there. The v3 GC and replication-timing files name X `chr_23`, while
    `impute_info.txt` says `X`, so 3.0.0 looks for `chr_X` files and misses them. Renaming the files
    in the reference bundle closes it; the other chromosomes still need the coverage check.
-6. **GC correction on or off.** Adopt upstream GC correction (values change), or keep today's LogR
+6. **Decided: on, as upstream.** **GC correction on or off.** Adopt upstream GC correction (values change), or keep today's LogR
    through the inferred `getBAFsAndLogRs()` route (parity with today, not upstream)?
 7. **Answered: which ploidy to report.** The profile-based ploidy in `_purity_ploidy.txt`. In the
    genome-wide run, `FRAC_GENOME` column 3 says 2.44 against a final profile of 1.74.
-8. **Refit fidelity.** Is a refit acceptable if it lands close to the requested rho and psi
+8. **Decided: accept a refit near the preset, and widen the ploidy bounds around it.** **Refit fidelity.** Is a refit acceptable if it lands close to the requested rho and psi
    but not on them? Should refits widen `min_ploidy` and `max_ploidy`?
 9. **`wgspost`.** Which files does the external report tool read from `--cnv_dir`? Its code isn't
    in this workspace, so any rename in this document may break it.
-10. **Masked segments.** How should the FGA table, the Caveman inputs, and the CN VCF treat rows
+10. **Decided: keep `NA`; the FGA table and Caveman inputs skip those rows; the pipeline drops the CN VCF.** **Masked segments.** How should the FGA table, the Caveman inputs, and the CN VCF treat rows
     with `NA` copy number?
-11. **Male chromosome X.** Use `callChrXsubclones` for the subclone table and the Caveman inputs,
+11. **Decided: `callChrXsubclones`; `calc_chrX_cn.R` deleted.** **Male chromosome X.** Use `callChrXsubclones` for the subclone table and the Caveman inputs,
     or keep `calc_chrX_cn.R`? The two use different methods and inputs.
-12. **Settings that differ in the example script.** Keep the `battenberg()` defaults (segmentation
+12. **Decided: the `battenberg()` defaults.** **Settings that differ in the example script.** Keep the `battenberg()` defaults (segmentation
     gamma 10, `max_rho` 1.0, grid search off, as today), or follow `battenberg_wgs.R` (gamma 20,
     `max_rho` 1.02, grid search on)?
-13. **Problem-loci list.** Keep production's `probloci.txt.gz`, or adopt the bundle list or the
+13. **Decided: production's `probloci.txt.gz`.** **Problem-loci list.** Keep production's `probloci.txt.gz`, or adopt the bundle list or the
     newer list without the MHC region?
 14. **Answered: the `#CHR` header.** `getBAFsAndLogRs` renames the first column to `CHR` before it
     reads it, so the 1.4.x counts files work unchanged; the chr18 run read all 46 of them.
@@ -626,12 +699,12 @@ Nobody could verify the following on this machine, or they need a decision from 
 
 These don't count toward the breaks, but the project lead should know about them:
 
-- **`forcecn` doesn't refit.** It overwrites only rho and psi in `FRAC_GENOME`
+- **Fixed in 3.0.0: `forcecn` doesn't refit.** It overwrites only rho and psi in `FRAC_GENOME`
   (`nf:modules/local/refit_cn.nf:41`; `nf:bin/rho_psi.py`), so the `ploidy` result keeps the old
   fit's value. A real forced run shows rho 0.08, psi 2.05, and ploidy 2.0084. The README says the
   step refits (`nf:README.md:127`).
-- **After `finalise`, the top-level results likely still describe `subclones_original`
-  (inferred).** Only the `subclones` step publishes the top-level `_subclones.txt` and
+- **Fixed in 3.0.0: after `finalise`, the top-level results likely still describe
+  `subclones_original` (inferred).** Only the `subclones` step publishes the top-level `_subclones.txt` and
   `_rho_and_psi.txt` (`nf:main.nf:88-93,144-149`), and the app reads those once the analysis
   succeeds (`app:battenberg/apps.py:251-268`). This affects `purity`, `ploidy`, and `subclones`.
 - **The `TCN` field of the CN VCF holds `nMaj1_A`, not the total.** The writer reads field 9 as the total
