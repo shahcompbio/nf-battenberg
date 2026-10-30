@@ -1,18 +1,15 @@
 #!/usr/bin/env python3
-"""Compute or force the cgpBattenberg purity (rho) and ploidy (psi).
+"""Compute the Battenberg purity (rho) and ploidy (psi) from one segment.
 
-Two sub-commands:
-
+Usage:
     rho_psi.py compute SUBCLONES CHROM STARTPOS MAJOR MINOR
-        Read the BAF and LogR of one segment from a ``*_subclones.txt`` file,
-        then solve for rho and psi given the wanted major and minor allele
-        copy number. Print ``<rho>\\t<psi>`` to standard output. Used by the
-        refit-copy-number step.
 
-    rho_psi.py force RHO_PSI_FILE RHO PSI BACKUP
-        Back up RHO_PSI_FILE to BACKUP (only if BACKUP does not exist yet),
-        then rewrite the ``FRAC_GENOME`` row of RHO_PSI_FILE with the forced
-        RHO and PSI. Used by the force-copy-number step.
+The script reads the BAF and LogR of one segment from a ``*_subclones.txt``
+file. SUBCLONES is the file that ``reorder_subclones.py`` writes. The script
+then solves for rho and psi from the wanted major and minor allele copy
+number. It prints ``<rho>\\t<psi>`` to standard output. The refitcn step
+gives these values to ``battenberg_fit.R`` as the preset rho and psi. The
+forcecn step does not use this script.
 
 The closed-form solution comes from cgpBattenberg. gamma is 1 for sequencing
 data (0.55 for array data).
@@ -21,7 +18,6 @@ data (0.55 for array data).
 from __future__ import annotations
 
 import argparse
-import shutil
 from pathlib import Path
 
 import pandas as pd
@@ -34,7 +30,7 @@ def read_segment_baf_logr(
 ) -> tuple[float, float]:
     """Return the BAF and LogR of one segment from a sub-clones file.
 
-    :param subclones: Path to a cgpBattenberg ``*_subclones.txt`` file.
+    :param subclones: Path to a ``*_subclones.txt`` file.
     :param chromosome: Segment chromosome, matched as a string.
     :param start_position: Segment start position.
     :raises FileNotFoundError: If ``subclones`` does not exist.
@@ -48,7 +44,7 @@ def read_segment_baf_logr(
         )
 
     # Read chr as a string so chromosome "1" and "X" match the same way.
-    # cgpBattenberg sometimes writes an all-numeric chr column.
+    # Battenberg writes an all-numeric chr column when no X segment exists.
     table = pd.read_csv(
         subclones, index_col=["chr", "startpos"], sep="\t", dtype={"chr": str}
     )
@@ -111,31 +107,8 @@ def compute_rho_psi(
     return rho, psi
 
 
-def force_rho_psi(
-    rho_psi_file: Path, rho: float, psi: float, backup: Path
-) -> None:
-    """Rewrite the ``FRAC_GENOME`` row of a rho-and-psi file with forced values.
-
-    :param rho_psi_file: Path to a cgpBattenberg ``*_rho_and_psi.txt`` file.
-        This file is overwritten.
-    :param backup: Where to copy the original file. The copy is made only if
-        ``backup`` does not exist yet, so a re-run keeps the first original.
-    """
-    if not backup.exists():
-        shutil.copy(rho_psi_file, backup)
-
-    lines = backup.read_text().splitlines(keepends=True)
-    with rho_psi_file.open("w") as out:
-        for line in lines:
-            if line.startswith("FRAC_GENOME"):
-                fields = line.split("\t")
-                fields[1], fields[2] = str(rho), str(psi)
-                line = "\t".join(fields)
-            out.write(line)
-
-
 def main(argv: list[str] | None = None) -> None:
-    """Dispatch to the ``compute`` or ``force`` sub-command."""
+    """Run the ``compute`` sub-command."""
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
 
@@ -146,24 +119,13 @@ def main(argv: list[str] | None = None) -> None:
     compute.add_argument("major_allele", type=int)
     compute.add_argument("minor_allele", type=int)
 
-    force = sub.add_parser("force")
-    force.add_argument("rho_psi_file", type=Path)
-    force.add_argument("rho", type=float)
-    force.add_argument("psi", type=float)
-    force.add_argument("backup", type=Path)
-
     args = parser.parse_args(argv)
 
-    if args.command == "compute":
-        baf, logr = read_segment_baf_logr(
-            args.subclones, args.chromosome, args.start_position
-        )
-        rho, psi = compute_rho_psi(
-            baf, logr, args.major_allele, args.minor_allele
-        )
-        print(f"{rho}\t{psi}")
-    else:
-        force_rho_psi(args.rho_psi_file, args.rho, args.psi, args.backup)
+    baf, logr = read_segment_baf_logr(
+        args.subclones, args.chromosome, args.start_position
+    )
+    rho, psi = compute_rho_psi(baf, logr, args.major_allele, args.minor_allele)
+    print(f"{rho}\t{psi}")
 
 
 def _self_check() -> None:
@@ -195,17 +157,6 @@ def _self_check() -> None:
             assert "is not in" in str(error)
         else:
             raise AssertionError("expected ValueError for a missing segment")
-
-    force_backup = Path(tempfile.mkdtemp())
-    rho_psi_file = force_backup / "t_rho_and_psi.txt"
-    rho_psi_file.write_text(
-        "rho\tpsi\tploidy\nASCAT\t0.9\t2.0\t2.0\n"
-        "FRAC_GENOME\t0.9\t2.0\t2.0\n"
-    )
-    backup = force_backup / "backup.txt"
-    force_rho_psi(rho_psi_file, 0.5, 3.0, backup)
-    assert "FRAC_GENOME\t0.5\t3.0\t" in rho_psi_file.read_text()
-    assert "FRAC_GENOME\t0.9\t" in backup.read_text()
 
     for major, minor, reason in [
         (1, 1, "divide by zero"),

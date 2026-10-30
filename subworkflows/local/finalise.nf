@@ -1,57 +1,27 @@
-include { READ_BAM_META  } from '../../modules/local/read_bam_meta.nf'
-include { FINALISE       } from '../../modules/local/finalise.nf'
-include { CAVEMAN_INPUTS } from '../../modules/local/caveman_inputs.nf'
+include { READ_BAM_META } from '../../modules/local/read_bam_meta.nf'
+include { FINALISE      } from '../../modules/local/finalise.nf'
 
 workflow FINALISE_RUN {
     take:
     bams
-    refs
-    prob_loci
-    ignore_contigs_file
-    thousand_genomes_loc
-    impute_info
     is_male
-    path_battenberg
-    platform
-    assembly
-    species
     prior_workdir           // tmpBattenberg/ of the prior subclones run
-    chosen_solution         // the selected subclones_* directory
-    assets                  // map: caveman_cn_inputs, calc_chrx_cn
+    chosen_solution         // the accepted subclones_* directory
 
     main:
     names = READ_BAM_META(bams).names
     workdir_in = names.combine(prior_workdir).map { tn, nn, wd -> tuple(tn, nn, wd) }
 
-    FINALISE(
-        workdir_in,
-        chosen_solution,
-        bams,
-        refs,
-        prob_loci,
-        ignore_contigs_file,
-        thousand_genomes_loc,
-        impute_info,
-        is_male,
-        platform,
-        assembly,
-        species,
-    )
-
-    CAVEMAN_INPUTS(
-        FINALISE.out.workdir,
-        FINALISE.out.cn_vcf,
-        is_male,
-        path_battenberg,
-        assets.caveman_cn_inputs,
-        assets.calc_chrx_cn,
-    )
+    FINALISE(workdir_in, chosen_solution, is_male)
 
     emit:
     workdir        = FINALISE.out.workdir
-    cn_vcf         = FINALISE.out.cn_vcf
     intermediates  = FINALISE.out.intermediates
-    ncontamination = CAVEMAN_INPUTS.out.ncontamination
-    tumour_cn      = CAVEMAN_INPUTS.out.tumour_cn
-    normal_cn      = CAVEMAN_INPUTS.out.normal_cn
+    ncontamination = FINALISE.out.ncontamination
+    tumour_cn      = FINALISE.out.tumour_cn
+    normal_cn      = FINALISE.out.normal_cn
+    subclones      = FINALISE.out.subclones
+    rho_psi        = FINALISE.out.rho_psi
+    purity_ploidy  = FINALISE.out.purity_ploidy
+    plots          = FINALISE.out.plots
 }

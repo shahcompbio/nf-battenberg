@@ -5,24 +5,28 @@
 // The Nim binaries in assets/ are x86-64 static ELF. They run inside the
 // amd64 shahcompbio/nf-battenberg container. Rebuild for another arch with
 // assets/*.nim and hts_nim_static_builder (see README.md).
+//
+// Index 23 reads production's chr23 loci and writes *_alleleFrequencies_chrX.txt,
+// because Battenberg 3.0.0 names per-chromosome files after impute_info
+// column 1 (1..22, X). This is the only place chr23 becomes X for the counts.
 
 process ALLELE_COUNT {
-    tag "${sample}:chr${chrom}"
+    tag "${sample}:chr${idx}"
 
     input:
-    tuple val(tumor_name), val(normal_name), val(sample), val(chrom),
+    tuple val(tumor_name), val(normal_name), val(sample), val(idx),
           path(bam), path(bai)
     path thousand_genomes_loc
     path label_position_by_index
     path allele_count_bin
-    path allele_gather
 
     output:
-    tuple val(sample), val(chrom), path("*_alleleFrequencies_chr${chrom}.txt"), emit: counts
+    tuple val(sample), val(idx == 23 ? 'X' : idx.toString()), path("*_alleleFrequencies_chr*.txt"), emit: counts
 
     script:
     def sample_name = sample == 'tumor' ? tumor_name : normal_name
-    def loci = "${thousand_genomes_loc}/1000genomesloci2012_chr${chrom}.txt"
+    def chrom = idx == 23 ? 'X' : idx.toString()
+    def loci = "${thousand_genomes_loc}/1000genomesloci2012_chr${idx}.txt"
     def bucket_reads = 1000000000
     """
     mkdir split
@@ -39,11 +43,12 @@ process ALLELE_COUNT {
         ./${allele_count_bin} split/split.\$b.txt ${bam} split/counts.\$b.txt -t 0 \$header_flag
     done < split/buckets.txt
 
-    python3 ${allele_gather} --output ${sample_name}_alleleFrequencies_chr${chrom}.txt split/counts.*.txt
+    allele_gather.py --output ${sample_name}_alleleFrequencies_chr${chrom}.txt split/counts.*.txt
     """
 
     stub:
     def sample_name = sample == 'tumor' ? tumor_name : normal_name
+    def chrom = idx == 23 ? 'X' : idx.toString()
     """
     echo -e "#CHR\\tPOS\\tCount_A\\tCount_C\\tCount_G\\tCount_T\\tGood_depth" > ${sample_name}_alleleFrequencies_chr${chrom}.txt
     """

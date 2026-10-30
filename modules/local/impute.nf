@@ -1,76 +1,42 @@
-// The six per-chromosome phasing stages, for one chromosome.
-// Reproduces jobs.py imputefromaf..plothaplotypes (steps == 23).
+// Phasing for one chromosome (Battenberg 3.0.0 run_haplotyping with impute2,
+// in bin/battenberg_phase.R). Reads only the two allele-count files, the
+// problem loci and the impute panels, so it runs beside PREPROCESS.
 //
-// Each task stages the shared tmpBattenberg/ from BAFLOG read-only and emits
-// only the files it produced for that chromosome. BATTENBERG_CORE overlays
-// them back onto the base directory.
+// The three path columns of impute_info are relative (impute/...). They
+// resolve against the task directory, where impute_dir is staged as impute/.
 //
-// Confirmed on analysis 598937: across the 23 tasks, `battenberg.pl -index N`
-// wrote 4675 distinct files and no name appeared under two chromosomes. Set
-// params.scatter_impute = false to run these stages inside BATTENBERG_CORE
-// instead (subworkflows/local/subclones.nf).
+// Emits chr<chrom>_out/ with the files BATTENBERG_CORE needs. One directory
+// per chromosome keeps the names distinct when BATTENBERG_CORE stages them.
 
 process IMPUTE {
     tag "chr${chrom}"
 
     input:
-    tuple val(tumor_name), val(normal_name), path(workdir, stageAs: 'tmpBattenberg_in')
-    val chrom
-    tuple path(tumor_bam), path(tumor_bai), path(normal_bam), path(normal_bai)
-    tuple path(reference), path(reference_fai)
+    tuple val(tumor_name), val(normal_name), val(chrom), path(tumour_counts), path(normal_counts)
     path prob_loci
-    path ignore_contigs_file
-    path thousand_genomes_loc
     path impute_info
-    path impute_dir
+    // Staged under the name that impute_info expects, instead of a link made
+    // in the script: `ln -s ... impute` would follow an input already named
+    // impute and write the link into the reference folder.
+    path impute_dir, stageAs: 'impute'
     val is_male
 
-    // The directory, not its contents. BATTENBERG_CORE stages these under
-    // chrom_files/, so one entry per chromosome keeps the names distinct and
-    // keeps the progress/ subdirectory intact for the overlay.
     output:
     tuple val(chrom), path("chr${chrom}_out", type: 'dir'), emit: chrom_files
 
     script:
-    def male_flag = is_male ? '-is-male' : ''
-    def stages = ['imputefromaf', 'impute', 'combineimpute', 'haplotypebafs', 'cleanuppostbaf', 'plothaplotypes']
+    def male = is_male ? 'TRUE' : 'FALSE'
     """
-    # Copy the working directory, dereferencing links, without any impute/
-    # that a 1.5.0 run copied in. Then link the panels for the stages below.
-    mkdir tmpBattenberg
-    (set -o pipefail; tar -C tmpBattenberg_in -chf - --exclude=./impute . | tar -C tmpBattenberg -xf -)
-    mkdir tmpBattenberg/impute
-    for f in ${impute_dir}/*; do ln -sf "\$(readlink -f \$f)" tmpBattenberg/impute/; done
-
-    # Stamp after the copy and the links, so find below returns only what the
-    # stages write. Keep the stamp outside tmpBattenberg so find never returns it.
-    touch .stamp
-
-    for stage in ${stages.join(' ')}; do
-        battenberg.pl -p \$stage -index ${chrom} -outdir . \
-            -tumbam ${tumor_bam} -normbam ${normal_bam} \
-            -reference \$(pwd)/${reference_fai} \
-            -prob-loci \$(pwd)/${prob_loci} \
-            -ignore-contigs-file \$(pwd)/${ignore_contigs_file} \
-            -thousand-genomes-loc \$(pwd)/${thousand_genomes_loc} \
-            -impute-info \$(pwd)/${impute_info} ${male_flag}
-    done
-
-    # Files the stages above wrote or changed.
+    battenberg_phase.R ${chrom} ${tumor_name} ${normal_name} ${male} ${impute_info} ${prob_loci}
     mkdir chr${chrom}_out
-    ( cd tmpBattenberg && find . -newer ../.stamp -type f -print0 ) \
-        | ( cd tmpBattenberg && xargs -0 -r -I{} cp --parents {} ../chr${chrom}_out/ )
-    rm -rf tmpBattenberg/impute
+    mv ${tumor_name}_chr${chrom}_heterozygousMutBAFs_haplotyped.txt \
+        ${tumor_name}_impute_output_chr${chrom}_allHaplotypeInfo.txt \
+        ${tumor_name}_chr${chrom}_heterozygousData.png chr${chrom}_out/
     """
 
     stub:
     """
-    mkdir tmpBattenberg
-    (set -o pipefail; tar -C tmpBattenberg_in -chf - --exclude=./impute . | tar -C tmpBattenberg -xf -)
-    mkdir tmpBattenberg/impute
-    for f in ${impute_dir}/*; do ln -sf "\$(readlink -f \$f)" tmpBattenberg/impute/; done
-    mkdir -p chr${chrom}_out/progress
-    touch chr${chrom}_out/progress/impute_chr${chrom}.done
-    rm -rf tmpBattenberg/impute
+    mkdir chr${chrom}_out
+    touch chr${chrom}_out/${tumor_name}_chr${chrom}_heterozygousMutBAFs_haplotyped.txt
     """
 }

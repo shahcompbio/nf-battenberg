@@ -130,15 +130,16 @@ def _self_check() -> None:
         solution = Path(work_dir) / "subclones_original"
         solution.mkdir()
         subclones = solution / "T1_subclones.txt"
+        # The last chromosome 2 row is a masked segment: it draws nothing.
         pd.DataFrame(
             {
-                "chr": ["1", "1", "2", "GL000191.1"],
-                "startpos": [0, 50_000_000, 0, 0],
-                "endpos": [50_000_000, 100_000_000, 80_000_000, 100],
-                "nMaj1_A": [1, 2, 1, 5],
-                "nMin1_A": [1, 1, 0, 5],
+                "chr": ["1", "1", "2", "GL000191.1", "2"],
+                "startpos": [0, 50_000_000, 0, 0, 80_000_000],
+                "endpos": [50_000_000, 100_000_000, 80_000_000, 100, 90_000_000],
+                "nMaj1_A": [1, 2, 1, 5, None],
+                "nMin1_A": [1, 1, 0, 5, None],
             }
-        ).to_csv(subclones, sep="\t", index=False)
+        ).to_csv(subclones, sep="\t", na_rep="NA")
 
         output = default_output(subclones)
         assert output.name == "T1_genomewide_cn.png", output
