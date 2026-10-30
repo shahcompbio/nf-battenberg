@@ -1,53 +1,42 @@
 // Stub runs of every sub-command. The stub blocks create the expected output
 // filenames, so these tests check the DAG wiring and the output contract, not
-// the science. Real cgpBattenberg validation is a cluster exercise.
+// the science. Real Battenberg 3.0.0 runs need the image and the reference
+// bundle.
 
 nextflow_pipeline {
 
     name "battenberg sub-commands (stub)"
     script "main.nf"
 
-    test("subclones, impute inside core") {
+    test("subclones") {
         options "-stub"
         when {
             params {
                 step = "subclones"
-                scatter_impute = false
                 outdir = "$outputDir"
             }
         }
         then {
             assert workflow.success
+            // READ_BAM_META, ALLELE_COUNT x46, PREPROCESS, IMPUTE x23, BATTENBERG_CORE
+            assert workflow.trace.tasks().size() == 1 + 46 + 1 + 23 + 1
             assert path("$outputDir/tumor_subclones.txt").exists()
             assert path("$outputDir/tumor_rho_and_psi.txt").exists()
-            assert path("$outputDir/tumor_mutantLogR.tab").exists()
-            assert path("$outputDir/subclones_original").exists()
+            assert path("$outputDir/tumor_purity_ploidy.txt").exists()
+            assert path("$outputDir/tumor.tumour.png").exists()
+            assert path("$outputDir/tumor.germline.png").exists()
+            assert path("$outputDir/subclones_original/tumor_purity_ploidy.txt").exists()
             assert path("$outputDir/subclones_original/tumor_genomewide_cn.png").exists()
-            assert path("$outputDir/tmpBattenberg").exists()
-            // The panels are linked only while phasing runs, never published.
+            // Index 23 of the scatter is phased as X, and each IMPUTE
+            // directory is overlaid onto tmpBattenberg/.
+            assert path("$outputDir/tmpBattenberg/tumor_chrX_heterozygousMutBAFs_haplotyped.txt").exists()
+            assert path("$outputDir/tmpBattenberg/tumor_mutantLogR_gcCorrected.tab").exists()
+            // The panels are staged only while phasing runs, never published,
+            // and the allele counts stay out of tmpBattenberg/.
             assert !path("$outputDir/tmpBattenberg/impute").exists()
-        }
-    }
-
-    test("subclones, per-chromosome impute scatter") {
-        options "-stub"
-        when {
-            params {
-                step = "subclones"
-                scatter_impute = true
-                outdir = "$outputDir"
-            }
-        }
-        then {
-            assert workflow.success
-            assert workflow.trace.tasks().size() == 1 + 46 + 1 + 23 + 1
-            // Each IMPUTE task emits chrN_out/progress/impute_chrN.done.
-            // BATTENBERG_CORE overlays the directories onto tmpBattenberg, so
-            // the marker must arrive under progress/, not flattened.
-            assert path("$outputDir/tmpBattenberg/progress/impute_chr1.done").exists()
-            assert path("$outputDir/tmpBattenberg/progress/impute_chr23.done").exists()
-            // The panels are linked only while phasing runs, never published.
-            assert !path("$outputDir/tmpBattenberg/impute").exists()
+            assert !path("$outputDir/tmpBattenberg/tumor_alleleFrequencies_chr1.txt").exists()
+            assert !path("$outputDir/tumor_battenberg_cn.vcf.gz").exists()
+            assert !path("$outputDir/tumor_mutantLogR.tab").exists()
         }
     }
 
@@ -66,12 +55,9 @@ nextflow_pipeline {
         }
         then {
             assert workflow.success
-            assert path("$outputDir/subclones_chr1_pos12345_maj2_min1").exists()
             assert path("$outputDir/subclones_chr1_pos12345_maj2_min1/tumor_genomewide_cn.png").exists()
-            // tests/data/prior/tmpBattenberg holds a copied impute/, like every
-            // 1.5.0 analysis. The rest of the folder carries over; impute/ doesn't.
+            assert path("$outputDir/subclones_chr1_pos12345_maj2_min1/tumor_purity_ploidy.txt").exists()
             assert path("$outputDir/tmpBattenberg/tumor_mutantBAF.tab").exists()
-            assert !path("$outputDir/tmpBattenberg/impute").exists()
         }
     }
 
@@ -88,11 +74,8 @@ nextflow_pipeline {
         }
         then {
             assert workflow.success
-            assert path("$outputDir/subclones_rho0.5000_psi3.0000").exists()
-            // tests/data/prior/tmpBattenberg holds a copied impute/, like every
-            // 1.5.0 analysis. The rest of the folder carries over; impute/ doesn't.
+            assert path("$outputDir/subclones_rho0.5000_psi3.0000/tumor_purity_ploidy.txt").exists()
             assert path("$outputDir/tmpBattenberg/tumor_mutantBAF.tab").exists()
-            assert !path("$outputDir/tmpBattenberg/impute").exists()
         }
     }
 
@@ -108,15 +91,18 @@ nextflow_pipeline {
         }
         then {
             assert workflow.success
-            assert path("$outputDir/tumor_battenberg_cn.vcf.gz").exists()
+            assert path("$outputDir/tumor_subclones.txt").exists()
+            // The accepted solution, not tmpBattenberg/'s latest attempt,
+            // becomes the top-level files Isabl reads.
+            assert path("$outputDir/tumor_rho_and_psi.txt").text == path("$projectDir/tests/data/prior/subclones_original/tumor_rho_and_psi.txt").text
+            assert path("$outputDir/tumor_purity_ploidy.txt").text == path("$projectDir/tests/data/prior/subclones_original/tumor_purity_ploidy.txt").text
+            assert path("$outputDir/tumor_genomewide_cn.png").exists()
             assert path("$outputDir/CAVEMAN_NCONTAMINATION.txt").exists()
             assert path("$outputDir/tumor_caveman_tumour_cn_input.txt").exists()
             assert path("$outputDir/tumor_caveman_normal_cn_input.txt").exists()
             assert path("$outputDir/intermediates.tar.gz").exists()
-            // tests/data/prior/tmpBattenberg holds a copied impute/, like every
-            // 1.5.0 analysis. The rest of the folder carries over; impute/ doesn't.
             assert path("$outputDir/tmpBattenberg/tumor_mutantBAF.tab").exists()
-            assert !path("$outputDir/tmpBattenberg/impute").exists()
+            assert !path("$outputDir/tumor_battenberg_cn.vcf.gz").exists()
         }
     }
 }
