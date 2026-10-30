@@ -1,33 +1,82 @@
 # syntax=docker/dockerfile:1
 #
-# nf-battenberg — cgpBattenberg 1.4.0 for this pipeline, three targets from one file:
+# nf-battenberg — upstream R Battenberg 3.0.0 for this pipeline, three targets from one file:
 #
-#   prod : the shipped image. cgpBattenberg 1.4.0 + impute2 + R + a Python
-#          for bin/*.py, on a clean single-purpose base. Nothing else.
-#            docker buildx build --target prod --platform=linux/amd64 \
-#              -t shahcompbio/nf-battenberg:1.5.0 .
+#   prod : the shipped image. R, Battenberg 3.0.0 (ASCAT 3.2.0, igordot copynumber), impute2,
+#          alleleCounter, samtools for READ_BAM_META, and Python with pandas and matplotlib
+#          for bin/*.py.
+#            docker buildx build --target prod --platform=linux/amd64 --load \
+#              -t shahcompbio/nf-battenberg:3.0.0 .
 #
-#   dev  : the full cgp toolchain (every CGP pipeline, the compilers). Shell in
-#          to debug a battenberg build.
-#            docker buildx build --target dev --platform=linux/amd64 -t nf-battenberg:dev .
+#   dev  : adds the R toolchain, devtools and lintr, and the Battenberg source in /src.
+#          Shell into it to work on the R package.
+#            docker buildx build --target dev --platform=linux/amd64 --load -t nf-battenberg:3.0.0-dev .
 #
-#   test : prod + a smoke check as its final layer, so the build fails if the
-#          toolchain is broken.
-#            docker buildx build --target test --platform=linux/amd64 .
+#   test : prod plus a smoke check as its final layer, so the build fails if a tool is missing.
+#            docker buildx build --target test --platform=linux/amd64 --load -t nf-battenberg:3.0.0-test .
 #
-# Needs BuildKit (`docker buildx`, or DOCKER_BUILDKIT=1). amd64 only — the
-# source image and the cgp binaries are amd64.
-#
-# CGP_IMAGE is the cgpBattenberg 1.4.0 toolchain, built by papaemmelab from the
-# cancerit sources (PCAP-core 1.14.0, alleleCount 2.1.1, cgpVcf 1.3.1,
-# cgpBattenberg 1.4.0 + finalise patch, impute2 2.3.2). docker/RECIPE.md is the
-# from-source recipe, for when this build-time dependency is dropped.
+# Every source is fetched at a pinned commit or checksum, so the build uses no context
+# (.dockerignore keeps it empty). linux/amd64 only: impute2 ships as an x86_64 static binary.
+# Needs BuildKit (DOCKER_BUILDKIT=1, or use `docker buildx`).
 
-ARG CGP_IMAGE=papaemmelab/docker-cgp:v1.1
-ARG UBUNTU_VERSION=16.04
-ARG PYTHON_VERSION=3.12
+ARG UBUNTU_VERSION=24.04
 
-FROM ${CGP_IMAGE} AS cgp
+# r2u serves CRAN and Bioconductor packages as apt binaries, so only the GitHub packages compile.
+FROM rocker/r2u:${UBUNTU_VERSION} AS builder
+SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
+RUN rm -f /etc/apt/apt.conf.d/docker-clean \
+ && echo 'Binary::apt::APT::Keep-Downloaded-Packages "true";' > /etc/apt/apt.conf.d/keep-cache
+RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,target=/var/lib/apt,sharing=locked \
+    apt-get update && apt-get install -y --no-install-recommends libhts-dev
+
+ADD --keep-git-dir=false https://github.com/cancerit/alleleCount.git#64c5f3f5b4d14a5c87bbeea860bf8bc6c5930c79 /tmp/alleleCount
+RUN cd /tmp/alleleCount/c \
+ && gcc -O3 -DALLELECOUNTER_VERSION='"4.3.0"' -Isrc -I/usr/include/htslib \
+      -o /usr/local/bin/alleleCounter src/bam_access.c src/alleleCounter.c -lhts \
+ && rm -rf /tmp/alleleCount
+
+ADD --checksum=sha256:95615900464505ddff4251137523740c7f35ac2865eb1eac4d8584ab15a8c45f \
+    https://mathgen.stats.ox.ac.uk/impute/impute_v2.3.2_x86_64_static.tgz /tmp/impute2.tgz
+RUN tar -xzf /tmp/impute2.tgz -C /tmp \
+ && mv /tmp/impute_v2.3.2_x86_64_static/impute2 /usr/local/bin/impute2 \
+ && rm -rf /tmp/impute2.tgz /tmp/impute_v2.3.2_x86_64_static
+
+# remotes resolves dependencies from CRAN only, so the Bioconductor ones are named here.
+RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,target=/var/lib/apt,sharing=locked \
+    install.r BiocGenerics GenomicRanges IRanges S4Vectors VariantAnnotation
+
+# README requires the igordot fork of copynumber; ASCAT is pinned to v3.2.0.
+# warn = 2 because remotes reports a failed install as a warning, not an error.
+ADD --keep-git-dir=false https://github.com/igordot/copynumber.git#c00fce95dcce7b1d56b902459945e4bc3f55b1b4 /tmp/copynumber
+ADD --keep-git-dir=false https://github.com/VanLoo-lab/ascat.git#4445969adf5956d0aa1f4b6e393cf31d8a34fb95 /tmp/ascat
+RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,target=/var/lib/apt,sharing=locked \
+    Rscript -e 'options(warn = 2); remotes::install_local(c("/tmp/copynumber", "/tmp/ascat/ASCAT"), upgrade = "never")' \
+ && rm -rf /tmp/copynumber /tmp/ascat
+
+# Battenberg 3.0.0 (tag v3.0.0).
+ADD --keep-git-dir=false https://github.com/Wedge-lab/battenberg.git#57a8f7eef28587d93bf8a4bf8cc3e2af55e996ac /src
+RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,target=/var/lib/apt,sharing=locked \
+    Rscript -e 'options(warn = 2); remotes::install_deps("/src", upgrade = "never")' \
+ && R CMD INSTALL /src
+
+# prod reinstalls the CRAN and Bioconductor dependencies as apt packages; record which ones.
+# The GitHub packages live in /usr/local/lib/R/site-library and are copied over instead.
+RUN Rscript -e 'deps <- unique(unlist(tools::package_dependencies(c("Battenberg", "ASCAT", "copynumber"), db = installed.packages(), which = c("Depends", "Imports")))); dirs <- file.path("/usr/lib/R/site-library", deps); writeLines(dirs[dir.exists(dirs)], "/tmp/r-dirs.txt")' \
+ && xargs dpkg -S < /tmp/r-dirs.txt | cut -d: -f1 | sort -u > /opt/r-debs.txt \
+ && rm /tmp/r-dirs.txt
+
+# ---------------------------------------------------------------------------
+
+FROM builder AS dev
+RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,target=/var/lib/apt,sharing=locked \
+    install.r devtools lintr
+WORKDIR /src
+CMD ["/bin/bash"]
 
 # ---------------------------------------------------------------------------
 
@@ -35,62 +84,29 @@ FROM ubuntu:${UBUNTU_VERSION} AS prod
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 
 LABEL org.opencontainers.image.title="nf-battenberg" \
-      org.opencontainers.image.description="cgpBattenberg 1.4.0 for the nf-battenberg pipeline" \
+      org.opencontainers.image.description="Battenberg 3.0.0 for the nf-battenberg pipeline" \
       org.opencontainers.image.source="https://github.com/shahcompbio/nf-battenberg" \
-      org.opencontainers.image.version="1.5.0"
+      org.opencontainers.image.version="3.0.0"
 
-# xenial is still served from archive.ubuntu.com (ESM); only the apt cache
-# hooks need touching so the BuildKit cache mount below actually persists.
+ENV LANG=C.UTF-8
 RUN rm -f /etc/apt/apt.conf.d/docker-clean \
  && echo 'Binary::apt::APT::Keep-Downloaded-Packages "true";' > /etc/apt/apt.conf.d/keep-cache
-
-# Runtime libraries only: no compilers, no -dev packages. r-base-core is
-# xenial's R 3.2.3, the same R the copied $OPT/R-lib was built against.
-ARG DEBIAN_FRONTEND=noninteractive
+# ca-certificates comes first: the CRAN and r2u repositories are https-only.
 RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     --mount=type=cache,target=/var/lib/apt,sharing=locked \
-    apt-get update && apt-get install -y --no-install-recommends \
-      ca-certificates locales tzdata \
-      r-base-core \
-      libgd3 libgomp1 libcurl3-gnutls libxml2 libgfortran3 libblas3 liblapack3 \
-      libicu55 libpng12-0 libjpeg-turbo8 libtiff5 \
-      zlib1g liblzma5 libncurses5 bzip2 xz-utils psmisc time \
- && locale-gen en_US.UTF-8
+    apt-get update && apt-get install -y --no-install-recommends ca-certificates
+COPY --from=builder /etc/apt/sources.list.d/cran.sources /etc/apt/sources.list.d/r2u.sources /etc/apt/sources.list.d/
+COPY --from=builder /etc/apt/trusted.gpg.d/cran_ubuntu_key.asc /etc/apt/trusted.gpg.d/dirk_eddelbuettel_pubkey.asc /etc/apt/trusted.gpg.d/
+COPY --from=builder /etc/apt/preferences.d/99r2u /etc/apt/preferences.d/99r2u
+COPY --from=builder /opt/r-debs.txt /opt/r-debs.txt
+RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,target=/var/lib/apt,sharing=locked \
+    apt-get update \
+ && xargs apt-get install -y --no-install-recommends \
+      libhts3t64 samtools python3 python3-pandas python3-matplotlib < /opt/r-debs.txt
 
-# Python for bin/*.py (they need >= 3.7; xenial ships nothing usable). uv's
-# standalone build targets glibc 2.17, so it runs on xenial's 2.23 — but the
-# wheels must too: pandas/numpy/matplotlib past ~2.2/2.1/3.8 ship
-# manylinux_2_28 only, so pin to the last releases with manylinux2014
-# (glibc 2.17) wheels.
-ARG PANDAS_VERSION=2.1.4
-ARG NUMPY_VERSION=1.26.4
-ARG MATPLOTLIB_VERSION=3.7.5
-COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
-ARG PYTHON_VERSION
-RUN --mount=type=cache,target=/root/.cache/uv \
-    uv venv --python "${PYTHON_VERSION}" /opt/py \
- && uv pip install --python /opt/py/bin/python --only-binary=:all: \
-      "pandas==${PANDAS_VERSION}" "numpy==${NUMPY_VERSION}" \
-      "matplotlib==${MATPLOTLIB_VERSION}"
-
-# The cgpBattenberg 1.4.0 toolchain:
-#  - /opt/bundle          perl libs, battenberg.pl, samtools, impute2, the .R scripts
-#  - the perlbrew perl 5.18.4, kept at its build path so battenberg.pl's shebang
-#    and perl's baked @INC resolve
-#  - /usr/local/lib/R/site-library  the 76 R packages (copynumber, the Bioc bits, ...)
-#  - /opt/bundle/.Rprofile  `library(methods)` — R 3.2 Rscript needs it explicitly
-COPY --from=cgp /opt/bundle /opt/bundle
-COPY --from=cgp /root/perl5/perlbrew/perls/perl-5.18.4 /root/perl5/perlbrew/perls/perl-5.18.4
-COPY --from=cgp /usr/local/lib/R/site-library /usr/local/lib/R/site-library
-RUN chmod a+rx /root
-
-ENV OPT=/opt/bundle \
-    LC_ALL=en_US.UTF-8 \
-    LANG=en_US.UTF-8 \
-    PERL5LIB=/opt/bundle/lib/perl5 \
-    LD_LIBRARY_PATH=/opt/bundle/lib \
-    R_PROFILE_USER=/opt/bundle/.Rprofile \
-    PATH=/opt/py/bin:/root/perl5/perlbrew/perls/perl-5.18.4/bin:/opt/bundle/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+COPY --from=builder /usr/local/lib/R/site-library /usr/local/lib/R/site-library
+COPY --from=builder /usr/local/bin/alleleCounter /usr/local/bin/impute2 /usr/local/bin/
 
 USER 1000:1000
 WORKDIR /work
@@ -98,15 +114,7 @@ CMD ["/bin/bash"]
 
 # ---------------------------------------------------------------------------
 
-FROM cgp AS dev
-CMD ["/bin/bash"]
-
-# ---------------------------------------------------------------------------
-
 FROM prod AS test
-SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
-RUN for c in battenberg.pl impute2 samtools Rscript python3; do command -v "$c"; done \
- && battenberg_version.pl \
- && perl -c "$(command -v battenberg.pl)" \
- && Rscript -e 'library(copynumber); library(readr); library(ggplot2)' \
+RUN command -v impute2 samtools python3 Rscript alleleCounter \
+ && Rscript -e 'library(Battenberg); library(copynumber); library(ASCAT)' \
  && python3 -c 'import pandas, matplotlib; print("pandas", pandas.__version__, "matplotlib", matplotlib.__version__)'
