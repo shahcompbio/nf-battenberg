@@ -465,7 +465,9 @@ Each placeholder and the setting behind it:
   executor, the partition, `process.container` and `params.refdir`. There is no
   `-profile` flag: that file replaces the profile.
 - `<scratch root>` — `nf_workdir`. The app appends the analysis primary key, so
-  two runs never share a work directory.
+  two runs never share a work directory. Each task writes its temporary files
+  to `tmp/` in its work directory, not to the node's `/tmp`, so this root needs
+  the space.
 - `<client bin dir>` — `bindpaths`. On HPC `nextflow` lives in the client's bin
   directory, not on the default PATH.
 - `NXF_TMPDIR` appears only when the submitting shell exports `$TMPDIR`.
