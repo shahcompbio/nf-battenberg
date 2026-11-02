@@ -33,9 +33,11 @@ process ALLELE_COUNT {
     ./${label_position_by_index} ${loci} ${bam} split/positions.txt
 
     # Bucket loci so each bucket holds ~1e9 estimated reads, then count each.
+    # Bucket numbers only grow, so awk drops repeats itself: `sort` would
+    # spill millions of lines to the node's /tmp, which can be full.
     awk -v size=${bucket_reads} '
-        { cum += \$3; b = int(cum / size) + 1; print \$1"\\t"\$2 >> "split/split."b".txt"; print b }
-    ' split/positions.txt | sort -un > split/buckets.txt
+        { cum += \$3; b = int(cum / size) + 1; print \$1"\\t"\$2 >> "split/split."b".txt"; if (b != last) print b; last = b }
+    ' split/positions.txt > split/buckets.txt
 
     while read b; do
         header_flag="--no-header"
