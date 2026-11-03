@@ -30,7 +30,7 @@ pipeline this one replaced.
 - Docker or Singularity. Every process runs in
   `shahcompbio/nf-battenberg:3.0.0`, built from this repo's `Dockerfile`:
   Battenberg 3.0.0 on R 4.6, ASCAT 3.2.0, `impute2` 2.3.2, `alleleCounter`,
-  `samtools`, and Python 3.12 with pandas and matplotlib for `bin/*.py`. See
+  `samtools`, and Python 3.12 with pandas for `bin/*.py`. See
   [Container](#container).
 - The Battenberg reference bundle. Pass `--refdir <dir>` to take every panel
   from it by its conventional name, or pass a panel flag to override one:
@@ -141,7 +141,7 @@ every chromosome in one task.
 | Allele count | 46 (23 chromosomes x 2 samples) | `ALLELE_COUNT` | None. Runs `alleleCounter` with `getAlleleCounts`'s options (`-m 20 -q 35 --dense-snps`) on the `chr1`..`chr23` loci, and writes `chrX` for index 23. |
 | Preprocessing | 1, 40 GB | `PREPROCESS` | `getBAFsAndLogRs`, `gc.correct.wgs` (`bin/battenberg_preprocess.R`). Writes `{tumor}.tumour.png`, `{tumor}.germline.png`. |
 | Phasing | 23, one per chromosome | `IMPUTE` | `run_haplotyping` with `impute2` (`bin/battenberg_phase.R`). For a male, only the pseudo-autosomal rows of X phase. Runs beside `PREPROCESS`. |
-| Fit | 1 | `BATTENBERG_CORE` | `combine.baf.files`, `segment.baf.phased`, `fit.copy.number`, `callSubclones`, `callChrXsubclones` (male), `make_posthoc_plots`, `cnfit_to_refit_suggestions` (`bin/battenberg_fit.R`). Then `bin/reorder_subclones.py` and `bin/plot_genomewide_cn.py`. |
+| Fit | 1 | `BATTENBERG_CORE` | `combine.baf.files`, `segment.baf.phased`, `fit.copy.number`, `callSubclones`, `callChrXsubclones` (male), `make_posthoc_plots`, `cnfit_to_refit_suggestions` (`bin/battenberg_fit.R`). Then `bin/reorder_subclones.py`, and a copy of `{tumor}_BattenbergProfile_average.png` as `{tumor}_genomewide_cn.png`. |
 
 `refitcn` and `forcecn` run in `REFIT_CN`. It copies `tmpBattenberg/`, reuses
 its segmentation, and runs `bin/battenberg_fit.R` with the preset rho and psi:
@@ -173,7 +173,7 @@ no allele counts and no impute panels.
 | `{tumor}_purity_ploidy.txt`: `purity ploidy psi`, the profile ploidy that Isabl reports | `subclones`, `finalise` |
 | `{tumor}.tumour.png`, `{tumor}.germline.png`, `{tumor}_distance.png`, `{tumor}_BattenbergProfile_{average,subclones}.png`, `{tumor}_copynumberprofile.png`, `{tumor}_nonroundedprofile.png`, `{tumor}_alleleratio.png`, `{tumor}_coverage.png`, `{tumor}_chr*_heterozygousData.png` | `subclones` |
 | `{tumor}_subclones_chr{1..22,X}.png` | `subclones`, `finalise` (the solution's) |
-| `{tumor}_genomewide_cn.png`, also in each `subclones_*/` | `subclones`, `refitcn`, `forcecn`, `finalise` |
+| `{tumor}_genomewide_cn.png`, also in each `subclones_*/`: a copy of that fit's `{tumor}_BattenbergProfile_average.png` | `subclones`, `refitcn`, `forcecn`, `finalise` |
 | `subclones_original/`, `subclones_chr*/`, `subclones_rho*/`: the plots, `_rho_and_psi.txt`, `_purity_ploidy.txt`, `_subclones.txt`, `_copynumber*.txt` | `subclones`, `refitcn`, `forcecn` |
 | `intermediates.tar.gz`, `CAVEMAN_NCONTAMINATION.txt`, `{tumor}_caveman_{tumour,normal}_cn_input.txt` | `finalise` |
 | `.script.sh`, `pipeline_info/execution_{report,timeline}*.html` | all (the app surfaces these) |
@@ -546,10 +546,10 @@ docker buildx build --target prod --platform=linux/amd64 \
 
 It installs Battenberg 3.0.0 from GitHub at a pinned commit, with ASCAT 3.2.0,
 `impute2` 2.3.2 (checksum pinned), `alleleCounter`, `samtools`, and Python 3
-with pandas and matplotlib from Ubuntu 24.04. It needs no build context. The
+with pandas from Ubuntu 24.04. It needs no build context. The
 result is about 365 MB. `docker buildx build --target test` builds it and runs
 a smoke check (`impute2`, `alleleCounter`, `samtools`, `library(Battenberg)`,
-`pandas`, `matplotlib`).
+`pandas`).
 
 **On HPC.** Compute nodes can't reach Docker Hub, so the pipeline runs a
 Singularity image instead. Build the prod image for `linux/amd64`, then:

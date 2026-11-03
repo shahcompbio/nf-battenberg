@@ -378,7 +378,7 @@ The following table shows how each script the pipeline adds would sit on 3.0.0 o
 | Addition | Today | On 3.0.0 output |
 |---|---|---|
 | `bin/reorder_subclones.py` | Puts the larger-fraction state first for solutions A to F; keeps the empty index column (`nf:modules/local/battenberg_core.nf:67-70`) | Still needed, because 3.0.0 keeps the same edge ordering. Works on `_copynumber_extended.txt`; fails on the nine-column file, which lacks solutions B to F (inferred). |
-| `bin/plot_genomewide_cn.py` | Writes `<t>_genomewide_cn.png`; the default output name requires a `_subclones.txt` input (`nf:bin/plot_genomewide_cn.py:28-39`) | The columns it reads exist in both files. Works on a rebuilt `_subclones.txt`. |
+| `bin/plot_genomewide_cn.py` | Writes `<t>_genomewide_cn.png`; the default output name requires a `_subclones.txt` input (`nf:bin/plot_genomewide_cn.py:28-39`) | Removed: the pipeline publishes `callSubclones`' `<t>_BattenbergProfile_average.png` under that name. |
 | `bin/rho_psi.py` | `compute` reads `BAF` and `LogR` from `_subclones.txt`; `force` rewrites `FRAC_GENOME` | Removed: the pipeline now calls `Battenberg::suggest_refit` and has no `rho_psi.py`. |
 | `assets/ascat.R` | Redraws `*Tumor*.png` with tighter LogR bounds and keeps `*_original.png` (`battenberg_core.nf:57-65`) | The loop matches nothing, because 3.0.0 names the plot `<t>.tumour.png` (`bb:README.md:113`). The script also can't read the new `.tab` layout (inferred). |
 | `assets/calc_chrX_cn.R` | Male X copy number from `mutantLogR.tab` | Loses `fastPCF.R`. Its `awk '$2=="X"'` filter assumes the 1.4.0 row-name column, so on the 3.0.0 layout it selects no rows (inferred; `calc_chrX_cn.R:33`). Overlaps `callChrXsubclones`. |
@@ -424,7 +424,7 @@ The following table sets each row of today's output contract (`nf:README.md:148-
 | `*distance.png`; key `distance` | same name, different content | Now `ASCAT::ascat.plotSunrise` (`bb:R/clonal_ascat.R:1433-1440`). |
 | `*_subclones_chr{1..22,X,Y}.png`; keys `subclones_chr_*` | same name, different content | LogR axis ±3 instead of ±1, lines at segments and breakpoints (`bb:R/plotting.R:47-91`). |
 | Undeclared key `subclones_png` | same name, different content | Same glob as the per-chromosome keys, set only before `SUCCEEDED` (`app:battenberg/apps.py:251-253`). |
-| `{tumor}_genomewide_cn.png`; keys `genomewide_cn_plot_01..05` | pipeline-only | `plot_genomewide_cn.py` draws it; works once the pipeline rebuilds `_subclones.txt`. |
+| `{tumor}_genomewide_cn.png`; keys `genomewide_cn_plot_01..05` | same name, different content | A copy of `callSubclones`' `<t>_BattenbergProfile_average.png`. |
 | `subclones_original/`, `subclones_chr*/`, `subclones_rho*/` | pipeline-only | The `cp` of `*_subclones.txt` into each needs the rebuilt file. |
 | `{tumor}_battenberg_cn.vcf.gz` | break | 3.0.0 has no VCF writer. |
 | `intermediates.tar.gz` | pipeline-only | `FINALISE` builds it; it misses the GC-corrected LogR, and its files lose the `snpN` column. |
@@ -624,6 +624,7 @@ Caveman inputs. The image is `shahcompbio/nf-battenberg:3.0.0`, and the app is `
 | Refit segment | `refitcn` accepts any position inside a segment (`startpos <= pos <= endpos`), through `Battenberg::suggest_refit`; the app still requires the exact start. |
 | Refit fidelity | A refit lands near the preset, within 5 % of the rho and ploidy ranges. The ploidy bounds widen to include the preset. |
 | `intermediates.tar.gz` | Also holds `_mutantLogR_gcCorrected.tab`. |
+| Genome-wide plot | `<t>_genomewide_cn.png` is a copy of 3.0.0's `<t>_BattenbergProfile_average.png`, which replaces the pipeline's own drawing. Each segment shows the fraction-weighted average of its two copy-number states, so changes in a subclone show. The x-axis counts SNPs, not base pairs; the y-axis runs from 0 to 5; the title gives ploidy, purity, and `PGA.is.clonal` instead of the solution folder. |
 | Allele counts | `alleleCounter` with 3.0.0's options replaces the Nim counter of 1.4.1 and 1.5.0, as 1.4.0 used. Counts match upstream 3.0.0, and differ from 1.5.0 at about a third of positions, mean depth −0.4 %. |
 | Retries | Only scheduler exits (130-145, 104, missing code) retry, up to 3 attempts at 1x/2x/3x memory and time; an R error fails on the first attempt. |
 

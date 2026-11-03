@@ -1,6 +1,7 @@
 // refitcn / forcecn: refit the copy-number profile around a preset purity and
 // ploidy with Battenberg 3.0.0 through bin/battenberg_fit.R RHO PSI, then
-// rebuild <t>_subclones.txt, draw the genome-wide plot and save the solution.
+// rebuild <t>_subclones.txt, publish callSubclones' genome-wide profile as
+// <t>_genomewide_cn.png and save the solution.
 //
 // refitcn computes the preset from one segment and its wanted allele copy
 // numbers (Battenberg::suggest_refit); forcecn takes it from the parameters. Both
@@ -41,7 +42,7 @@ process REFIT_CN {
         # Unquoted on purpose: split "rho<TAB>psi" into two arguments.
         battenberg_fit.R ${tumor_name} ../${impute_info} ${is_male} \$RHO_PSI
         reorder_subclones.py ${tumor_name}_copynumber_extended.txt ${tumor_name}_subclones.txt
-        plot_genomewide_cn.py ${tumor_name}_subclones.txt --label "${solution_dir}"
+        cp ${tumor_name}_BattenbergProfile_average.png ${tumor_name}_genomewide_cn.png
     )
 
     mkdir "${solution_dir}"

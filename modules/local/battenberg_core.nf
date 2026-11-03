@@ -2,8 +2,9 @@
 // Battenberg 3.0.0 through bin/battenberg_fit.R: combine.baf.files,
 // segment.baf.phased, fit.copy.number, callSubclones, callChrXsubclones (male),
 // make_posthoc_plots and cnfit_to_refit_suggestions. Then rebuild the 68-field
-// <t>_subclones.txt (bin/reorder_subclones.py), draw the genome-wide plot and
-// save the solution as subclones_original/.
+// <t>_subclones.txt (bin/reorder_subclones.py), publish callSubclones'
+// <t>_BattenbergProfile_average.png as <t>_genomewide_cn.png and save the
+// solution as subclones_original/.
 //
 // tmpBattenberg/ is the PREPROCESS output with the per-chromosome IMPUTE
 // directories overlaid onto it.
@@ -37,7 +38,7 @@ process BATTENBERG_CORE {
         cd tmpBattenberg
         battenberg_fit.R ${tumor_name} ../${impute_info} ${is_male}
         reorder_subclones.py ${tumor_name}_copynumber_extended.txt ${tumor_name}_subclones.txt
-        plot_genomewide_cn.py ${tumor_name}_subclones.txt --label subclones_original
+        cp ${tumor_name}_BattenbergProfile_average.png ${tumor_name}_genomewide_cn.png
     )
 
     mkdir subclones_original

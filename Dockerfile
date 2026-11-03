@@ -3,8 +3,7 @@
 # nf-battenberg — upstream R Battenberg 3.0.0 for this pipeline, three targets from one file:
 #
 #   prod : the shipped image. R, Battenberg 3.0.0 (ASCAT 3.2.0, igordot copynumber), impute2,
-#          alleleCounter, samtools for READ_BAM_META, and Python with pandas and matplotlib
-#          for bin/*.py.
+#          alleleCounter, samtools for READ_BAM_META, and Python with pandas for bin/*.py.
 #            docker buildx build --target prod --platform=linux/amd64 --load \
 #              -t shahcompbio/nf-battenberg:3.0.0 .
 #
@@ -103,7 +102,7 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     --mount=type=cache,target=/var/lib/apt,sharing=locked \
     apt-get update \
  && xargs apt-get install -y --no-install-recommends \
-      libhts3t64 samtools python3 python3-pandas python3-matplotlib < /opt/r-debs.txt
+      libhts3t64 samtools python3 python3-pandas < /opt/r-debs.txt
 
 COPY --from=builder /usr/local/lib/R/site-library /usr/local/lib/R/site-library
 COPY --from=builder /usr/local/bin/alleleCounter /usr/local/bin/impute2 /usr/local/bin/
@@ -117,4 +116,4 @@ CMD ["/bin/bash"]
 FROM prod AS test
 RUN command -v impute2 samtools python3 Rscript alleleCounter \
  && Rscript -e 'library(Battenberg); library(copynumber); library(ASCAT)' \
- && python3 -c 'import pandas, matplotlib; print("pandas", pandas.__version__, "matplotlib", matplotlib.__version__)'
+ && python3 -c 'import pandas; print("pandas", pandas.__version__)'
