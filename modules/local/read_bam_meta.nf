@@ -1,5 +1,4 @@
 // Read the sample names from the BAM SM tags.
-// Replaces toil_battenberg/options.py:get_bam_tag + process_parsed_options.
 
 process READ_BAM_META {
     tag "${tumor_bam.simpleName}"
@@ -13,15 +12,11 @@ process READ_BAM_META {
 
     script:
     """
-    read_sm() {
-        samtools view -H "\$1" \
-            | awk -F'\\t' '/^@RG/ { for (i = 1; i <= NF; i++) if (\$i ~ /^SM:/) { sub(/^SM:/, "", \$i); print \$i; exit } }'
-    }
-    TUMOR_NAME=\$(read_sm ${tumor_bam})
-    NORMAL_NAME=\$(read_sm ${normal_bam})
+    TUMOR_NAME=\$(samtools samples ${tumor_bam} | head -1 | cut -f1)
+    NORMAL_NAME=\$(samtools samples ${normal_bam} | head -1 | cut -f1)
 
-    if [ -z "\$TUMOR_NAME" ]; then echo "no SM tag in ${tumor_bam}" >&2; exit 1; fi
-    if [ -z "\$NORMAL_NAME" ]; then echo "no SM tag in ${normal_bam}" >&2; exit 1; fi
+    if [ "\$TUMOR_NAME" = . ]; then echo "no SM tag in ${tumor_bam}" >&2; exit 1; fi
+    if [ "\$NORMAL_NAME" = . ]; then echo "no SM tag in ${normal_bam}" >&2; exit 1; fi
     """
 
     stub:

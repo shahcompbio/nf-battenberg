@@ -30,8 +30,7 @@ process BATTENBERG_CORE {
     """
     # Copy the base directory, dereferencing links, then overlay the phasing
     # output of each chromosome.
-    mkdir tmpBattenberg
-    (set -o pipefail; tar -C tmpBattenberg_base -chf - . | tar -C tmpBattenberg -xf -)
+    cp -rL tmpBattenberg_base tmpBattenberg
     cp -rL chrom_files/*/. tmpBattenberg/
 
     (
@@ -50,8 +49,7 @@ process BATTENBERG_CORE {
 
     stub:
     """
-    mkdir tmpBattenberg
-    (set -o pipefail; tar -C tmpBattenberg_base -chf - . | tar -C tmpBattenberg -xf -)
+    cp -rL tmpBattenberg_base tmpBattenberg
     cp -rL chrom_files/*/. tmpBattenberg/
     for f in _subclones.txt _rho_and_psi.txt _purity_ploidy.txt _copynumber.txt _copynumber_extended.txt _subclones_chr1.png _genomewide_cn.png .tumour.png .germline.png; do
         touch tmpBattenberg/${tumor_name}\$f

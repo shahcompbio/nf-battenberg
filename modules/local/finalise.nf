@@ -25,19 +25,13 @@ process FINALISE {
     script:
     def male_flag = is_male ? '--male' : ''
     """
-    mkdir tmpBattenberg
-    (set -o pipefail; tar -C tmpBattenberg_in -chf - . | tar -C tmpBattenberg -xf -)
+    cp -rL tmpBattenberg_in tmpBattenberg
 
     # tmpBattenberg/ holds the latest attempt, so stage the accepted solution
     # over it.
     cp ${solution_dir}/*_subclones_chr*.png ${solution_dir}/*_genomewide_cn.png ${solution_dir}/*_rho_and_psi.txt ${solution_dir}/*_purity_ploidy.txt ${solution_dir}/*_subclones.txt ${solution_dir}/*_copynumber*.txt tmpBattenberg/
 
-    mkdir intermediates
-    for pat in '*BAF.tab' '*LogR*.tab' '*BAFsegmented.txt' '*logRsegmented.txt'; do
-        for f in tmpBattenberg/\$pat; do [ -e "\$f" ] && cp "\$f" intermediates/; done
-    done
-    tar czf intermediates.tar.gz -C intermediates .
-    rm -rf intermediates
+    (cd tmpBattenberg && tar czf ../intermediates.tar.gz ./*BAF.tab ./*LogR*.tab ./*BAFsegmented.txt ./*logRsegmented.txt)
 
     cp tmpBattenberg/${tumor_name}_subclones.txt tmpBattenberg/${tumor_name}_rho_and_psi.txt tmpBattenberg/${tumor_name}_purity_ploidy.txt tmpBattenberg/*_genomewide_cn.png tmpBattenberg/*_subclones_chr*.png .
 
@@ -51,8 +45,7 @@ process FINALISE {
 
     stub:
     """
-    mkdir tmpBattenberg
-    (set -o pipefail; tar -C tmpBattenberg_in -chf - . | tar -C tmpBattenberg -xf -)
+    cp -rL tmpBattenberg_in tmpBattenberg
     cp ${solution_dir}/*_subclones_chr*.png ${solution_dir}/*_genomewide_cn.png ${solution_dir}/*_rho_and_psi.txt ${solution_dir}/*_purity_ploidy.txt ${solution_dir}/*_subclones.txt ${solution_dir}/*_copynumber*.txt tmpBattenberg/
     tar czf intermediates.tar.gz -C tmpBattenberg .
     cp tmpBattenberg/${tumor_name}_subclones.txt tmpBattenberg/${tumor_name}_rho_and_psi.txt tmpBattenberg/${tumor_name}_purity_ploidy.txt tmpBattenberg/*_genomewide_cn.png tmpBattenberg/*_subclones_chr*.png .
