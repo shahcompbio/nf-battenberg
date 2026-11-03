@@ -3,7 +3,7 @@
 // rebuild <t>_subclones.txt, draw the genome-wide plot and save the solution.
 //
 // refitcn computes the preset from one segment and its wanted allele copy
-// numbers (bin/rho_psi.py compute); forcecn takes it from the parameters. Both
+// numbers (Battenberg::suggest_refit); forcecn takes it from the parameters. Both
 // refit and recompute ploidy: fit.copy.number lands near, not on, the preset.
 // The segmentation in tmpBattenberg/ is reused.
 //
@@ -29,12 +29,11 @@ process REFIT_CN {
     script:
     def a = refit_args
     def rho_psi = mode == 'refitcn'
-        ? "\$(rho_psi.py compute ${tumor_name}_subclones.txt ${a.chromosome} ${a.start_position} ${a.major_allele} ${a.minor_allele})"
+        ? "\$(Rscript -e 'r <- Battenberg::suggest_refit(\"${tumor_name}_subclones.txt\", \"${a.chromosome}\", ${a.start_position}, ${a.major_allele}, ${a.minor_allele}, NA, 1); stopifnot(length(r\$rho) == 1, r\$rho >= 0, r\$rho <= 1, r\$psi_t >= 0); cat(sprintf(\"%.17g\\t%.17g\", r\$rho, r\$psi_t))')"
         : "${a.rho} ${a.psi}"
     """
     # Copy the working directory, dereferencing links.
-    mkdir tmpBattenberg
-    (set -o pipefail; tar -C tmpBattenberg_in -chf - . | tar -C tmpBattenberg -xf -)
+    cp -rL tmpBattenberg_in tmpBattenberg
 
     (
         cd tmpBattenberg
@@ -51,8 +50,7 @@ process REFIT_CN {
 
     stub:
     """
-    mkdir tmpBattenberg
-    (set -o pipefail; tar -C tmpBattenberg_in -chf - . | tar -C tmpBattenberg -xf -)
+    cp -rL tmpBattenberg_in tmpBattenberg
     for f in _subclones.txt _rho_and_psi.txt _purity_ploidy.txt _copynumber.txt _copynumber_extended.txt _subclones_chr1.png _genomewide_cn.png; do
         touch tmpBattenberg/${tumor_name}\$f
     done

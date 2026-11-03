@@ -2,19 +2,17 @@
 """Write a Battenberg ``*_subclones.txt`` file with the larger sub-clone first.
 
 INPUT is the ``<t>_copynumber_extended.txt`` file that Battenberg 3.0.0
-writes. That file has 67 named columns and no index column. INPUT can also be
-a file that already has the unnamed index column. Battenberg lists the two
-sub-clones of a copy-number segment in a random order. This script rewrites
-each of the solution blocks ``A`` to ``F`` so the sub-clone with the larger
-cell fraction comes first. For every row where
+writes. That file has 67 named columns and no index column. Battenberg lists
+the two sub-clones of a copy-number segment in a random order. This script
+rewrites each of the solution blocks ``A`` to ``F`` so the sub-clone with the
+larger cell fraction comes first. For every row where
 ``frac2_<solution> > frac1_<solution>`` it swaps the ``nMaj1``/``nMaj2``,
 ``nMin1``/``nMin2`` and ``frac1``/``frac2`` values. A masked segment has
 ``NA`` copy numbers and fractions. The script does not change a masked row.
 
 OUTPUT has a 1-based index column with an empty header cell, 68 fields in
 total. This is the layout of the cgpBattenberg 1.4.0 ``*_subclones.txt``
-file. The Isabl result keys, ``rho_psi.py compute`` and the Isabl app
-validator read that layout.
+file. The Isabl result keys and the Isabl app validator read that layout.
 
 Usage:
     reorder_subclones.py INPUT OUTPUT
@@ -58,10 +56,7 @@ def reorder_subclones(subclones: pd.DataFrame) -> pd.DataFrame:
 
 def write_subclones(subclones: pd.DataFrame, output: str) -> None:
     """Write ``subclones`` with a 1-based index column and an empty header."""
-    if "Unnamed: 0" in subclones.columns:
-        subclones = subclones.set_index("Unnamed: 0")
-    else:
-        subclones = subclones.set_axis(range(1, len(subclones) + 1))
+    subclones = subclones.set_axis(range(1, len(subclones) + 1))
     subclones.to_csv(output, sep="\t", na_rep="NA", index_label="")
 
 
@@ -111,19 +106,14 @@ def _self_check() -> None:
     with tempfile.TemporaryDirectory() as work_dir:
         extended = Path(work_dir) / "t_copynumber_extended.txt"
         once = Path(work_dir) / "once.txt"
-        twice = Path(work_dir) / "twice.txt"
         frame.to_csv(extended, sep="\t", na_rep="NA", index=False)
         main([str(extended), str(once)])
-        # A second pass reads the index column and keeps it.
-        main([str(once), str(twice)])
-        for path in (once, twice):
-            lines = path.read_text().splitlines()
-            fields = [line.split("\t") for line in lines]
-            assert [len(f) for f in fields] == [68] * 4, path
-            assert fields[0][0] == "" and fields[0][1] == "chr", fields[0]
-            assert [f[0] for f in fields[1:]] == ["1", "2", "3"], path
-            assert fields[3][3:] == ["NA"] * 65, fields[3]
-        assert once.read_text() == twice.read_text()
+        lines = once.read_text().splitlines()
+        fields = [line.split("\t") for line in lines]
+        assert [len(f) for f in fields] == [68] * 4, once
+        assert fields[0][0] == "" and fields[0][1] == "chr", fields[0]
+        assert [f[0] for f in fields[1:]] == ["1", "2", "3"], once
+        assert fields[3][3:] == ["NA"] * 65, fields[3]
     print("reorder_subclones self-check passed.")
 
 
