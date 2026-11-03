@@ -14,7 +14,6 @@ workflow SUBCLONES {
     impute_info
     impute_dir
     is_male
-    allele_count_bins       // map: label_position_by_index, allele_count (Nim binaries)
 
     main:
     names = READ_BAM_META(bams).names
@@ -31,12 +30,7 @@ workflow SUBCLONES {
             }
         }
 
-    counts = ALLELE_COUNT(
-        allele_in,
-        thousand_genomes_loc,
-        allele_count_bins.label_position_by_index,
-        allele_count_bins.allele_count,
-    ).counts
+    counts = ALLELE_COUNT(allele_in, thousand_genomes_loc).counts
 
     PREPROCESS(
         names,

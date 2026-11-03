@@ -56,10 +56,6 @@ workflow {
             impute_info,
             file(panel('impute_dir', 'impute')),
             is_male,
-            [
-                label_position_by_index: file("${projectDir}/assets/label_position_by_index"),
-                allele_count           : file("${projectDir}/assets/allele_count"),
-            ],
         )
         pub_subclones     = SUBCLONES.out.subclones
         pub_rho_psi       = SUBCLONES.out.rho_psi

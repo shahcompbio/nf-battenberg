@@ -83,13 +83,14 @@ The following files are new: `<t>_alleleCounts.tab` (`bb:R/prepare_wgs.R:127,134
 
 ### Pipeline additions at this stage
 
-- **The Nim counter can stay.** Pass `skip_allele_counting=TRUE` and place
-  `<name>_alleleFrequencies_chr<name>.txt` in the working directory (`bb:R/prepare_wgs.R:393,404`).
-  The counter writes the header `#CHR POS Count_A ...` (`nf:assets/allele_count.nim:110`), and
-  3.0.0 reads the columns by name, as `input_data$CHR` and `input_data$POS`
-  (`bb:R/prepare_wgs.R:52,123-127`; `bb:R/util.R:14-37`). The pipeline also has to name the X
-  file `chrX` instead of `chr23`. Whether `$CHR` finds a column named `#CHR` is an
-  [open question](#open-questions).
+- **The pipeline counts with `alleleCounter`, as 3.0.0 does.** `ALLELE_COUNT` runs the
+  `getAlleleCounts` command, `alleleCounter -m 20 -q 35 --dense-snps` (`bb:R/prepare_wgs.R:12-28`),
+  one task per sample and chromosome, then passes `skip_allele_counting=TRUE`. It names the X file
+  `chrX`. The pipeline no longer has the Nim counter that 1.4.1 and 1.5.0 used, inherited from
+  `toil_battenberg`. It
+  queried the BAM index once per SNP, so it decompressed the same BAM blocks again for every SNP
+  they hold. On analysis 605639 it took 74 of 88 CPU hours and 4.1 h for tumour chr2.
+  `alleleCounter` counted tumour chr21 in 1 min, against 39 min for the Nim counter.
 - **`BAFLOG` seeding goes away.** Today `BAFLOG` copies the counts into `tmpBattenberg/` and
   touches 46 progress markers so that `battenberg.pl` skips its own counting
   (`nf:modules/local/baflog.nf:34-39`). 3.0.0 needs only `skip_allele_counting=TRUE`.
@@ -101,8 +102,11 @@ The following files are new: `<t>_alleleCounts.tab` (`bb:R/prepare_wgs.R:127,134
 
 - 1.4.0 used the `alleleCounter` default mapping quality, which is 35 in `alleleCount` v2 and v3, so
   all three counters likely agree. The `alleleCounter` binary isn't in this workspace.
-- The Nim counter keeps supplementary reads (`nf:assets/allele_count.nim:98`), and
-  `alleleCounter`'s default flags likely drop them, so counts can differ slightly.
+- The Nim counter's counts differ from `alleleCounter`'s. On tumour chr21 of IID_H216466 (measured
+  on 2026-11-03), all 494,784 positions are present in both, 65 % have identical counts, and mean
+  depth is 0.4 % lower with `alleleCounter` (126.90 against 127.41). `alleleCounter` keeps only
+  proper pairs (`-f 3`) and drops duplicates, QC failures, and secondary and supplementary reads
+  (`-F 3852`); the Nim counter applied none of these filters, which most likely explains the gap.
 - To keep today's LogR, a pipeline can skip `battenberg()` and `prepare_wgs()`, call
   `getBAFsAndLogRs()` directly, and copy `<t>_mutantLogR.tab` to
   `<t>_mutantLogR_gcCorrected.tab`. Both files have three columns, a header, and no row names. A
@@ -617,6 +621,7 @@ Caveman inputs. The image is `shahcompbio/nf-battenberg:3.0.0`, and the app is `
 | Parameters | `--reference`, `--ignore_contigs_file`, `--scatter_impute`, `--species`, and `--assembly` no longer exist; the app stops passing them. |
 | Refit fidelity | A refit lands near the preset, within 5 % of the rho and ploidy ranges. The ploidy bounds widen to include the preset. |
 | `intermediates.tar.gz` | Also holds `_mutantLogR_gcCorrected.tab`. |
+| Allele counts | `alleleCounter` with 3.0.0's options replaces the Nim counter of 1.4.1 and 1.5.0, as 1.4.0 used. Counts match upstream 3.0.0, and differ from 1.5.0 at about a third of positions, mean depth −0.4 %. |
 
 ### Validation
 

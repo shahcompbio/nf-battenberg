@@ -143,7 +143,7 @@ every chromosome in one task.
 
 | Stage | Tasks | Process | Battenberg 3.0.0 calls |
 |---|---|---|---|
-| Allele count | 46 (23 chromosomes x 2 samples) | `ALLELE_COUNT` | None. A Nim counter reads the `chr1`..`chr23` loci and writes `chrX` for index 23. |
+| Allele count | 46 (23 chromosomes x 2 samples) | `ALLELE_COUNT` | None. Runs `alleleCounter` with `getAlleleCounts`'s options (`-m 20 -q 35 --dense-snps`) on the `chr1`..`chr23` loci, and writes `chrX` for index 23. |
 | Preprocessing | 1, 40 GB | `PREPROCESS` | `getBAFsAndLogRs`, `gc.correct.wgs` (`bin/battenberg_preprocess.R`). Writes `{tumor}.tumour.png`, `{tumor}.germline.png`. |
 | Phasing | 23, one per chromosome | `IMPUTE` | `run_haplotyping` with `impute2` (`bin/battenberg_phase.R`). For a male, only the pseudo-autosomal rows of X phase. Runs beside `PREPROCESS`. |
 | Fit | 1 | `BATTENBERG_CORE` | `combine.baf.files`, `segment.baf.phased`, `fit.copy.number`, `callSubclones`, `callChrXsubclones` (male), `make_posthoc_plots`, `cnfit_to_refit_suggestions` (`bin/battenberg_fit.R`). Then `bin/reorder_subclones.py` and `bin/plot_genomewide_cn.py`. |
@@ -595,8 +595,6 @@ local runs.
 
 - The Toil implementation this repo forked from stays as the reference for
   stage behaviour: `papaemmelab/toil_battenberg`, branch `cleanup`.
-- The Nim allele-counter binaries in `assets/` are x86-64 ELF. Nextflow stages
-  them into each process; rebuild from `assets/*.nim` for another architecture.
 - Commit messages: one line, [Conventional Commits][conventional-commits],
   scope from `SCOPES.md`.
 
