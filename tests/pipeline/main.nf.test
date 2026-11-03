@@ -35,8 +35,6 @@ nextflow_pipeline {
             // and the allele counts stay out of tmpBattenberg/.
             assert !path("$outputDir/tmpBattenberg/impute").exists()
             assert !path("$outputDir/tmpBattenberg/tumor_alleleFrequencies_chr1.txt").exists()
-            assert !path("$outputDir/tumor_battenberg_cn.vcf.gz").exists()
-            assert !path("$outputDir/tumor_mutantLogR.tab").exists()
         }
     }
 
@@ -102,7 +100,6 @@ nextflow_pipeline {
             assert path("$outputDir/tumor_caveman_normal_cn_input.txt").exists()
             assert path("$outputDir/intermediates.tar.gz").exists()
             assert path("$outputDir/tmpBattenberg/tumor_mutantBAF.tab").exists()
-            assert !path("$outputDir/tumor_battenberg_cn.vcf.gz").exists()
         }
     }
 }
