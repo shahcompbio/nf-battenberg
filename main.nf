@@ -1,4 +1,4 @@
-// Battenberg 3.0.0 WGS copy-number pipeline. Ports toil_battenberg.
+// Battenberg 3.0.0 WGS copy-number pipeline.
 // See README.md for the stage specification.
 
 include { SUBCLONES    } from './subworkflows/local/subclones.nf'
@@ -26,9 +26,9 @@ workflow {
     bams = channel.value(
         tuple(
             file(required('tumor_bam', params.tumor_bam)),
-            file(params.tumor_bai ?: "${params.tumor_bam}.bai"),
+            file("${params.tumor_bam}.bai"),
             file(required('normal_bam', params.normal_bam)),
-            file(params.normal_bai ?: "${params.normal_bam}.bai"),
+            file("${params.normal_bam}.bai"),
         )
     )
     impute_info = file(panel('impute_info', 'impute/impute_info.txt'))
