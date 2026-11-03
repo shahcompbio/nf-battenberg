@@ -41,11 +41,11 @@ The following table sets the allele-counting and BAF/LogR settings side by side:
 
 | Setting | 1.4.0 | Pipeline today | 3.0.0 |
 |---|---|---|---|
-| Counter | `alleleCounter` from `PATH` (`cgp:lib/Sanger/CGP/Battenberg/Implement.pm:50,66`) | Its own Nim counter, `assets/allele_count` (`nf:modules/local/allele_count.nf:39`) | `alleleCounter` (`bb:R/battenberg.R:81`) |
-| Min base quality | 20 (`cgp:bin/battenberg.pl:49`) | 20, Nim default (`nf:assets/allele_count.nim:15`) | 20 (`bb:R/battenberg.R:97`) |
-| Min mapping quality | Not passed: no `-q` in the command (`Implement.pm:50`) | 35, Nim default (`allele_count.nim:14`) | 35 (`bb:R/battenberg.R:98`) |
-| Reference FASTA | Passed as `-r` (`Implement.pm:50`) | Not used | Not passed (`bb:R/prepare_wgs.R:13-24`) |
-| Unit of work | One job per sample and chromosome index (`Implement.pm:162-173`) | 46 tasks: chromosomes 1..23 for tumor and normal (`nf:subworkflows/local/subclones.nf:23-33`) | One `foreach` over chromosome names (`bb:R/prepare_wgs.R:404-423`) |
+| Counter | The Nim counter of `toil_battenberg` v1.0.7, `toil_battenberg/data/allele_count`, the same as today. Toil counted before it called `battenberg.pl`, so the `alleleCounter` stage of cgpBattenberg (`cgp:lib/Sanger/CGP/Battenberg/Implement.pm:50,66`) didn't run (analysis 597599: `head_job.toil`, no `allelecount` log) | Its own Nim counter, `assets/allele_count` (`nf:modules/local/allele_count.nf:39`) | `alleleCounter` (`bb:R/battenberg.R:81`) |
+| Min base quality | 20, Nim default, as today | 20, Nim default (`nf:assets/allele_count.nim:15`) | 20 (`bb:R/battenberg.R:97`) |
+| Min mapping quality | 35, Nim default, as today | 35, Nim default (`allele_count.nim:14`) | 35 (`bb:R/battenberg.R:98`) |
+| Reference FASTA | Not used: the Nim command has no reference (`head_job.toil`) | Not used | Not passed (`bb:R/prepare_wgs.R:13-24`) |
+| Unit of work | 870 Toil jobs: each sample and chromosome split into about 19 pieces, at most 5 min each (analysis 597599: `stats_toil.subclones.txt`) | 46 tasks: chromosomes 1..23 for tumor and normal (`nf:subworkflows/local/subclones.nf:23-33`) | One `foreach` over chromosome names (`bb:R/prepare_wgs.R:404-423`) |
 | Loci filename | `1000genomesloci2012_chr<index>.txt`, index 1..23 (`Implement.pm:63`) | `1000genomesloci2012_chr${chrom}.txt`, 1..23 (`allele_count.nf:25`) | `g1000prefix` + chromosome name + `.txt`, so `chrX` (`bb:R/prepare_wgs.R:409`) |
 | Counts filename | `<sample>_alleleFrequencies_chr<index>.txt` | `<SM>_alleleFrequencies_chr<1..23>.txt` (`allele_count.nf:21,42`) | `<sample>_alleleFrequencies_chr<name>.txt` (`bb:R/prepare_wgs.R:408,416`) |
 | Normal depth filter | 10, hard-coded in the `RUN_BAF_LOG` template (`Implement.pm:51`) | Same as 1.4.0 | `min_normal_depth` 10 (`bb:R/battenberg.R:96`) |
@@ -87,11 +87,13 @@ The following files are new: `<t>_alleleCounts.tab` (`bb:R/prepare_wgs.R:127,134
 - **The pipeline counts with `alleleCounter`, as 3.0.0 does.** `ALLELE_COUNT` runs the
   `getAlleleCounts` command, `alleleCounter -m 20 -q 35 --dense-snps` (`bb:R/prepare_wgs.R:12-28`),
   one task per sample and chromosome, then passes `skip_allele_counting=TRUE`. It names the X file
-  `chrX`. The pipeline no longer has the Nim counter that 1.4.1 and 1.5.0 used, inherited from
-  `toil_battenberg`. It
+  `chrX`. The pipeline no longer has the Nim counter that 1.4.0, 1.4.1 and 1.5.0 used, inherited
+  from `toil_battenberg`. It
   queried the BAM index once per SNP, so it decompressed the same BAM blocks again for every SNP
-  they hold. On analysis 605639 it took 74 of 88 CPU hours and 4.1 h for tumour chr2.
-  `alleleCounter` counted tumour chr21 in 1 min, against 39 min for the Nim counter.
+  they hold. Toil hid the cost by splitting each chromosome into about 19 parallel jobs; the
+  pipeline ran one task per chromosome. On analysis 605639 it took 74 of 88 CPU hours and 4.1 h
+  for tumour chr2. `alleleCounter` counted tumour chr21 in 1 min, against 39 min for the Nim
+  counter.
 - **`BAFLOG` seeding goes away.** Today `BAFLOG` copies the counts into `tmpBattenberg/` and
   touches 46 progress markers so that `battenberg.pl` skips its own counting
   (`nf:modules/local/baflog.nf:34-39`). 3.0.0 needs only `skip_allele_counting=TRUE`.
@@ -101,8 +103,6 @@ The following files are new: `<t>_alleleCounts.tab` (`bb:R/prepare_wgs.R:127,134
 
 ### Inferred
 
-- 1.4.0 used the `alleleCounter` default mapping quality, which is 35 in `alleleCount` v2 and v3, so
-  all three counters likely agree. The `alleleCounter` binary isn't in this workspace.
 - The Nim counter's counts differ from `alleleCounter`'s. On tumour chr21 of IID_H216466 (measured
   on 2026-11-03), all 494,784 positions are present in both, 65 % have identical counts, and mean
   depth is 0.4 % lower with `alleleCounter` (126.90 against 127.41). `alleleCounter` keeps only
@@ -625,7 +625,7 @@ Caveman inputs. The image is `shahcompbio/nf-battenberg:3.0.0`, and the app is `
 | Refit fidelity | A refit lands near the preset, within 5 % of the rho and ploidy ranges. The ploidy bounds widen to include the preset. |
 | `intermediates.tar.gz` | Also holds `_mutantLogR_gcCorrected.tab`. |
 | Genome-wide plot | `<t>_genomewide_cn.png` is a copy of 3.0.0's `<t>_BattenbergProfile_average.png`, which replaces the pipeline's own drawing. Each segment shows the fraction-weighted average of its two copy-number states, so changes in a subclone show. The x-axis counts SNPs, not base pairs; the y-axis runs from 0 to 5; the title gives ploidy, purity, and `PGA.is.clonal` instead of the solution folder. |
-| Allele counts | `alleleCounter` with 3.0.0's options replaces the Nim counter of 1.4.1 and 1.5.0, as 1.4.0 used. Counts match upstream 3.0.0, and differ from 1.5.0 at about a third of positions, mean depth −0.4 %. |
+| Allele counts | `alleleCounter` with 3.0.0's options replaces the Nim counter that 1.4.0, 1.4.1 and 1.5.0 used. Counts match upstream 3.0.0, and differ from the Nim counter's at about a third of positions, mean depth −0.4 % (measured against 1.5.0). |
 | Retries | Only scheduler exits (130-145, 104, missing code) retry, up to 3 attempts at 1x/2x/3x memory and time; an R error fails on the first attempt. |
 
 ### Validation
