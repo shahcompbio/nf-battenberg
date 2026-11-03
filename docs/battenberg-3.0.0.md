@@ -2,9 +2,10 @@
 
 This document compares, stage by stage, what the cgpBattenberg 1.4.0 R scripts do with what
 upstream R Battenberg 3.0.0 does, and measures how close 3.0.0 output gets to the output
-contract that `nf-battenberg` and the Isabl `BATTENBERG` app have today. It's Step 1 of the move
-off cgpBattenberg. Nothing here comes from a 3.0.0 run: every finding comes from reading the code,
-the two README files, and one real production analysis.
+contract that `nf-battenberg` and the Isabl `BATTENBERG` app have today. The comparison sections
+come from reading the code, the two README files, and one real production analysis. The run
+sections (the chr18 run, the genome-wide run, the mock run, and the cluster trace) report measured
+runs.
 
 **Verdict.** 3.0.0 keeps the core Battenberg algorithm and the default settings production uses
 today, adds GC correction, segment merging, and copy-number masking, and it keeps the
@@ -27,7 +28,7 @@ Each claim ends with its source in parentheses. Paths use these prefixes:
 |---|---|
 | `cgp:` | cgpBattenberg 1.4.0 `perl/` tree (R scripts in `cgp:share/battenberg/`) |
 | `bb:` | `repos/battenberg` (R Battenberg 3.0.0) |
-| `nf:` | `repos/nf-battenberg` |
+| `nf:` | `repos/nf-battenberg` at `main` (0afe885, the 1.5.0 pipeline this comparison reads) |
 | `app:` | `repos/isabl_apps/isabl_apps/apps` |
 
 "Real data" means the production analysis extracts that the research notes examined, and the
@@ -320,7 +321,8 @@ Under 3.0.0:
   distance, so editing that row and rerunning `callSubclones()` behaves as today
   (`bb:R/fitcopynumber.R:933-941`).
 - **The refit formula already exists.** `calc_rho_psi_refit` gives the same rho, psi, and `psi_t`
-  as `rho_psi.py compute` (`bb:R/util.R:245-250`; `nf:bin/rho_psi.py:92-94`).
+  as `rho_psi.py compute` (`bb:R/util.R:245-250`); `suggest_refit` wraps it for one segment
+  (`bb:R/util.R:265-272`).
   `cnfit_to_refit_suggestions` writes a new `<t>_refit_suggestion.txt`
   (`bb:R/battenberg.R:616-619`).
 - **A refit no longer lands on the requested values (inferred).** In the one real refit, the
@@ -377,7 +379,7 @@ The following table shows how each script the pipeline adds would sit on 3.0.0 o
 |---|---|---|
 | `bin/reorder_subclones.py` | Puts the larger-fraction state first for solutions A to F; keeps the empty index column (`nf:modules/local/battenberg_core.nf:67-70`) | Still needed, because 3.0.0 keeps the same edge ordering. Works on `_copynumber_extended.txt`; fails on the nine-column file, which lacks solutions B to F (inferred). |
 | `bin/plot_genomewide_cn.py` | Writes `<t>_genomewide_cn.png`; the default output name requires a `_subclones.txt` input (`nf:bin/plot_genomewide_cn.py:28-39`) | The columns it reads exist in both files. Works on a rebuilt `_subclones.txt`. |
-| `bin/rho_psi.py` | `compute` reads `BAF` and `LogR` from `_subclones.txt`; `force` rewrites `FRAC_GENOME` | `compute` needs the extended file; `force` works as is. |
+| `bin/rho_psi.py` | `compute` reads `BAF` and `LogR` from `_subclones.txt`; `force` rewrites `FRAC_GENOME` | Removed: the pipeline now calls `Battenberg::suggest_refit` and has no `rho_psi.py`. |
 | `assets/ascat.R` | Redraws `*Tumor*.png` with tighter LogR bounds and keeps `*_original.png` (`battenberg_core.nf:57-65`) | The loop matches nothing, because 3.0.0 names the plot `<t>.tumour.png` (`bb:README.md:113`). The script also can't read the new `.tab` layout (inferred). |
 | `assets/calc_chrX_cn.R` | Male X copy number from `mutantLogR.tab` | Loses `fastPCF.R`. Its `awk '$2=="X"'` filter assumes the 1.4.0 row-name column, so on the 3.0.0 layout it selects no rows (inferred; `calc_chrX_cn.R:33`). Overlaps `callChrXsubclones`. |
 | `intermediates.tar.gz` | `*BAF.tab`, `*LogR.tab`, `*BAFsegmented.txt`, `*logRsegmented.txt` (`nf:modules/local/finalise.nf:47-50`) | `_mutantLogR_gcCorrected.tab` doesn't match `*LogR.tab`, so the tarball leaves out the LogR that 3.0.0 fits on. |
@@ -618,10 +620,12 @@ Caveman inputs. The image is `shahcompbio/nf-battenberg:3.0.0`, and the app is `
 | `tmpBattenberg/` | Holds the 3.0.0 working files, no allele counts, no impute panels. No step resumes from a 1.x analysis. |
 | Reference bundle | Needs `battenberg_wgs_gc_correction_1000g_v3/` and `battenberg_wgs_replic_correction_1000g_v3/` under `refdir`. The pipeline links the `chr23` and `chr_23` files to `X` inside each task. |
 | Fixed seeds | Preprocessing and the subclone bootstrap use seed 1, so reruns repeat exactly. `battenberg()` seeds `callSubclones` from the clock. |
-| Parameters | `--reference`, `--ignore_contigs_file`, `--scatter_impute`, `--species`, and `--assembly` no longer exist; the app stops passing them. |
+| Parameters | `--reference`, `--ignore_contigs_file`, `--scatter_impute`, `--species`, `--assembly`, `--tumor_bai`, `--normal_bai`, and `--publish_dir_mode` no longer exist; the app stops passing them. The index is `<bam>.bai`. |
+| Refit segment | `refitcn` accepts any position inside a segment (`startpos <= pos <= endpos`), through `Battenberg::suggest_refit`; the app still requires the exact start. |
 | Refit fidelity | A refit lands near the preset, within 5 % of the rho and ploidy ranges. The ploidy bounds widen to include the preset. |
 | `intermediates.tar.gz` | Also holds `_mutantLogR_gcCorrected.tab`. |
 | Allele counts | `alleleCounter` with 3.0.0's options replaces the Nim counter of 1.4.1 and 1.5.0, as 1.4.0 used. Counts match upstream 3.0.0, and differ from 1.5.0 at about a third of positions, mean depth −0.4 %. |
+| Retries | Only scheduler exits (130-145, 104, missing code) retry, up to 3 attempts at 1x/2x/3x memory and time; an R error fails on the first attempt. |
 
 ### Validation
 
@@ -630,7 +634,7 @@ The lead ruled out genome-scale runs for this step. These checks ran on 2026-10-
 - `nextflow lint -o concise .`: 13 files, no errors.
 - `nf-test test`: 4 stub tests pass (`subclones`, `refitcn`, `forcecn`, `finalise`).
 - `nextflow run . -stub -profile test --step subclones`: 72 tasks succeed (1 + 46 + 1 + 23 + 1).
-- `pytest tests/test_bin.py`: 5 self-checks pass. App `tests/test_battenberg.py`: 30 pass.
+- `pytest tests/test_bin.py`: 3 self-checks pass. App `tests/test_battenberg.py`: 30 pass.
 - `tests/mock/run.sh`: the real `BATTENBERG_CORE`, `REFIT_CN`, and `FINALISE` scripts in the
   3.0.0 image, on the first 20 Mb of chr18 from the chr18 run, in about 40 seconds:
 
@@ -655,7 +659,7 @@ predates the new scripts.
 
 One finding: a preset with rho near 0.015, from asking a balanced segment for 4+3, stops
 `fit.copy.number` in `clonal_findcentroid.plot` with `wrong sign in 'by' argument`. The task
-fails and publishes nothing. `rho_psi.py` accepts any rho in 0 to 1, so a reviewer who picks a
+fails and publishes nothing. The pipeline's guard accepts any rho in 0 to 1, so a reviewer who picks a
 bad segment gets this error instead of a clear message.
 
 ## Open questions

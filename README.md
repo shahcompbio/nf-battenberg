@@ -8,11 +8,6 @@ genome-wide plot per solution, and the Caveman copy-number inputs.
 `docs/battenberg-3.0.0.md` compares the output with the cgpBattenberg 1.4.0
 pipeline this one replaced.
 
-> **Background.** This is a manual fork of
-> [`papaemmelab/toil_battenberg`][toil] at commit `df113cb` on branch
-> `cleanup`, the last Toil version. The fork keeps every analysis stage; only
-> the orchestration moved, from Toil to Nextflow.
-
 ## Contents
 
 - [Requirements](#requirements)
@@ -34,8 +29,8 @@ pipeline this one replaced.
 - Nextflow 26.04 or later.
 - Docker or Singularity. Every process runs in
   `shahcompbio/nf-battenberg:3.0.0`, built from this repo's `Dockerfile`:
-  Battenberg 3.0.0 on R 4.6, ASCAT 3.2.0, `impute2` 2.3.2, `samtools`, and
-  Python 3.12 with pandas and matplotlib for `bin/*.py`. See
+  Battenberg 3.0.0 on R 4.6, ASCAT 3.2.0, `impute2` 2.3.2, `alleleCounter`,
+  `samtools`, and Python 3.12 with pandas and matplotlib for `bin/*.py`. See
   [Container](#container).
 - The Battenberg reference bundle. Pass `--refdir <dir>` to take every panel
   from it by its conventional name, or pass a panel flag to override one:
@@ -341,24 +336,6 @@ run:
 There is no `patch-settings` step. Every setting the app needs is a default in
 `apps/battenberg/apps.py`, so the app runs with an empty settings row.
 
-**Stored row with a removed key?** Isabl rejects a stored key the app no
-longer declares; 3.0.0 no longer declares `reference`. A new `VERSION` starts
-with an empty row, so this only bites a row written for 3.0.0 before the key
-went away. The app then stops with
-`Got unexpected setting '<key>' for 'App Settings'`. Clear the row once per
-client:
-
-```bash
-python -c "
-from isabl_apps.apps import BattenbergGRCh37
-BattenbergGRCh37().patch_application_settings()
-"
-```
-
-`patch_application_settings` replaces a client's settings dict rather than
-updating it, so calling it with no arguments empties the row. That is the point
-here. It needs an administrator account.
-
 #### Testing a pipeline branch
 
 Store `nf_battenberg` for the client to run a clone other than the shared one:
@@ -571,8 +548,8 @@ It installs Battenberg 3.0.0 from GitHub at a pinned commit, with ASCAT 3.2.0,
 `impute2` 2.3.2 (checksum pinned), `alleleCounter`, `samtools`, and Python 3
 with pandas and matplotlib from Ubuntu 24.04. It needs no build context. The
 result is about 365 MB. `docker buildx build --target test` builds it and runs
-a smoke check (`impute2`, `samtools`, `library(Battenberg)`, `pandas`,
-`matplotlib`).
+a smoke check (`impute2`, `alleleCounter`, `samtools`, `library(Battenberg)`,
+`pandas`, `matplotlib`).
 
 **On HPC.** Compute nodes can't reach Docker Hub, so the pipeline runs a
 Singularity image instead. Build the prod image for `linux/amd64`, then:
@@ -593,12 +570,9 @@ local runs.
 
 ### Other
 
-- The Toil implementation this repo forked from stays as the reference for
-  stage behaviour: `papaemmelab/toil_battenberg`, branch `cleanup`.
 - Commit messages: one line, [Conventional Commits][conventional-commits],
   scope from `SCOPES.md`.
 
 [battenberg]: https://github.com/Wedge-lab/battenberg/releases/tag/v3.0.0
-[toil]: https://github.com/papaemmelab/toil_battenberg
 [isabl]: https://docs.isabl.io/
 [conventional-commits]: https://www.conventionalcommits.org/

@@ -1,8 +1,7 @@
 # CLAUDE.md
 
 `nf-battenberg` is a Nextflow DSL2 pipeline for Battenberg 3.0.0 WGS
-copy-number calling, one R script per stage in `bin/` — a fork of
-`papaemmelab/toil_battenberg`. **`README.md`
+copy-number calling, one R script per stage in `bin/`. **`README.md`
 is the guide**: requirements, how to run each `--step`, the stage spec, the
 architecture diagram, and the full contract with the Isabl `BATTENBERG` app.
 Read it before changing anything here.
