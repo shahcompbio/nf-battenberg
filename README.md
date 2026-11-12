@@ -11,8 +11,7 @@ pipeline this one replaced.
 ## Contents
 
 - [Requirements](#requirements)
-- [Architecture](#architecture) — [Pipeline routes](#pipeline-routes) ·
-  [Execution graph](#execution-graph)
+- [Architecture](#architecture) — [Execution graph](#execution-graph)
 - [Stages](#stages) — [Output contract](#output-contract)
 - [Running locally](#running-locally) — [Profiles](#profiles) ·
   [subclones](#subclones) · [refitcn and forcecn](#refitcn-and-forcecn-optional) ·
@@ -60,19 +59,11 @@ The Isabl `BATTENBERG` app is the production caller
 ([Isabl integration](#isabl-integration)); a manual run is the same pipeline
 without Isabl.
 
-### Pipeline routes
-
-![nf-battenberg metro map](docs/pipeline.png)
-
-Three lines: `subclones`, `refitcn` / `forcecn`, and `finalise`. Each starts
-at `READ_BAM_META`, runs its own processes, and ends at `outdir`. `subclones`
-creates the `tmpBattenberg/` working directory; the other steps reuse it.
-
 ### Execution graph
 
-The same processes as a data-flow graph. It shows what the route map leaves
-out: `main.nf` branches on `--step`, phasing runs beside preprocessing, and
-the pipeline publishes `tmpBattenberg/` to `outdir` so a later step can resume from it.
+The processes as a data-flow graph. `main.nf` branches on `--step`, phasing
+runs beside preprocessing, and the pipeline publishes `tmpBattenberg/` to
+`outdir` so a later step can resume from it.
 
 ```mermaid
 flowchart LR
@@ -289,112 +280,9 @@ Source of truth on the app side:
 
 ### Running via Isabl
 
-#### One-time setup, per Isabl client
-
-`isabl apps-*` only lists an app once the API knows about it. Before the first
-run:
-
-1. **Install the app.** The `BATTENBERG` classes at `3.0.0` live on the
-   `battenberg_3.0.0` branch of `papaemmelab/isabl_apps` (merge it, or install
-   the branch). In that checkout run `isabl-apps update-imports`, then add
-   `BATTENBERG` to the client's `INSTALLED_APPLICATIONS` in the Isabl API. That
-   is a database action, not a repo change. `isabl_apps` must be importable in
-   the environment where `isabl` runs.
-2. **Check the cluster profile.** Every site value the pipeline reads lives in
-   one file on the app side, `apps/battenberg/iris.config`: the executor and
-   partition, the Singularity block, `process.container` (the `.sif` path), and
-   `params.refdir` (the panel bundle). Read it and correct the paths for your
-   site. To run on a different cluster, copy it to `<cluster>.config` and point
-   the app's `nf_config` setting at the copy. Nothing else changes. The bundle
-   at `refdir` must hold the two 3.0.0 folders,
-   `battenberg_wgs_gc_correction_1000g_v3/` and
-   `battenberg_wgs_replic_correction_1000g_v3/`, beside the 1.x panels.
-
-3. **Place the Singularity image** at the `process.container` path in the
-   cluster profile,
-   `/data1/shahs3/isabl_data_lake/software/sifs/wgs/nf-battenberg-3.0.0.sif`
-   (see [Container](#container)).
-4. **Clone this repo to shared storage** at the app's `nf_battenberg` path:
-
-   ```bash
-   git clone git@github.com:shahcompbio/nf-battenberg.git \
-       /data1/shahs3/isabl_data_lake/software/nf-battenberg
-   ```
-
-   Every account that runs an analysis reads this clone, so it must be readable
-   by all of them, the Isabl service account included. Nothing else needs
-   credentials or network at run time.
-
-There is no `patch-settings` step. Every setting the app needs is a default in
-`apps/battenberg/apps.py`, so the app runs with an empty settings row.
-
-#### Testing a pipeline branch
-
-Store `nf_battenberg` for the client to run a clone other than the shared one:
-your own checkout, a branch, or a revision nobody has deployed yet. It is
-the only key you pass, and every other value keeps its code default, so this
-overrides the pipeline path and nothing else:
-
-```bash
-python -c "
-from isabl_apps.apps import BattenbergGRCh37
-BattenbergGRCh37().patch_application_settings(
-    nf_battenberg='/data1/<you>/repos/nf-battenberg',
-)
-"
-```
-
-Three things to check before you launch:
-
-- the `isabl_apps` that `isabl` imports is the checkout holding
-  `apps/battenberg/iris.config`; run `isabl-apps update-imports` in it
-- the account that submits the job can read your clone. `validate_settings`
-  checks this at staging, not on the node
-- that account can read the `.sif` named by `process.container`. Read access is
-  enough. To test a different image, edit that one line in your own checkout of
-  `iris.config`, since `nf_config` resolves there
-
-Stage without `--commit` first and read `<analysis dir>/.script.sh`; it names
-the clone and the config it resolved.
-
-**The row belongs to the client, not to you.** Everyone launching `BATTENBERG`
-on that client runs your clone until you clear it. When the test finishes, call
-`patch_application_settings()` with no arguments to empty the row again.
-
-To deploy a new pipeline revision: check it out in the clone, rebuild the
-matching `.sif`, put it in place, edit `process.container` in
-`apps/battenberg/iris.config`, and repeat step 1.
-
-```bash
-git -C /data1/shahs3/isabl_data_lake/software/nf-battenberg fetch --tags
-git -C /data1/shahs3/isabl_data_lake/software/nf-battenberg checkout <ref>
-```
-
-The clone's checked-out ref is the pin.
-
-#### The four steps
-
-Run them in order. The command name is `battenberg-<version>_<step>`; the group
-is `apps-<assembly>`. Review the `subclones_*/` plots before `finalise`.
-
-```bash
-isabl apps-grch37 battenberg-3.0.0_subclones -p <TUMOR> <NORMAL> --commit
-
-# then, only if the automatic fit needs correcting, one of:
-isabl apps-grch37 battenberg-3.0.0_refitcn -p <TUMOR> <NORMAL> \
-    -chr <CHR> -pos <STARTPOS> -mja <MAJOR_CN> -mna <MINOR_CN> --commit
-isabl apps-grch37 battenberg-3.0.0_forcecn -p <TUMOR> <NORMAL> \
-    --rho <PURITY> --psi <PLOIDY> --commit
-
-isabl apps-grch37 battenberg-3.0.0_finalise -p <TUMOR> <NORMAL> \
-    --subclones-directory <SOLUTION_DIR> --commit
-#   or --subclones-original instead of --subclones-directory
-```
-
-Drop `--commit` for a dry run (creates the analysis, does not submit).
-`-p` (`--pairs` for `subclones`, `--pair` for the rest) takes the tumour then
-the normal experiment system ID; `subclones` also accepts `-pf` /
-`--pairs-from-file`.
+The app's own README, `apps/battenberg/README.md` in `papaemmelab/isabl_apps`, is the guide to
+running the pipeline through Isabl: client setup, the four steps, review, settings, deploying a
+revision and testing a branch.
 
 ### How the app launches the pipeline
 
