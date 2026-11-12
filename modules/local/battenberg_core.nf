@@ -1,7 +1,13 @@
-// combinebafs -> segmentphased -> fitcn -> subclones, plus the post-subclones
-// custom steps. Reproduces jobs.py combinebafs..subclones +
-// make_optimal_bound_png + reorder_subclones_by_frac +
-// save_subclones_intermediates (subclones_original/).
+// Fit purity and ploidy and call subclonal copy number for one tumour, with
+// Battenberg 3.0.0 through bin/battenberg_fit.R: combine.baf.files,
+// segment.baf.phased, fit.copy.number, callSubclones, callChrXsubclones (male),
+// make_posthoc_plots and cnfit_to_refit_suggestions. Then rebuild the 68-field
+// <t>_subclones.txt (bin/reorder_subclones.py), publish callSubclones'
+// <t>_BattenbergProfile_average.png as <t>_genomewide_cn.png and save the
+// solution as subclones_original/.
+//
+// tmpBattenberg/ is the PREPROCESS output with the per-chromosome IMPUTE
+// directories overlaid onto it.
 
 process BATTENBERG_CORE {
     tag "${tumor_name}"
@@ -9,82 +15,50 @@ process BATTENBERG_CORE {
     input:
     tuple val(tumor_name), val(normal_name), path(workdir, stageAs: 'tmpBattenberg_base')
     path chrom_files, stageAs: 'chrom_files/*'
-    tuple path(tumor_bam), path(tumor_bai), path(normal_bam), path(normal_bai)
-    tuple path(reference), path(reference_fai)
-    path prob_loci
-    path ignore_contigs_file
-    path thousand_genomes_loc
     path impute_info
     val is_male
-    val run_impute_here
-    path ascat_r
-    path reorder_subclones
-    path plot_genomewide_cn
 
     output:
     tuple val(tumor_name), val(normal_name), path('tmpBattenberg', type: 'dir'), emit: workdir
     path 'subclones_original', type: 'dir', emit: solution
     path "${tumor_name}_subclones.txt", emit: subclones
     path "${tumor_name}_rho_and_psi.txt", emit: rho_psi
+    path "${tumor_name}_purity_ploidy.txt", emit: purity_ploidy
     path '*.png', emit: plots
 
     script:
-    def male_flag = is_male ? '-is-male' : ''
-    def refs = "-tumbam ${tumor_bam} -normbam ${normal_bam} -reference \$(pwd)/${reference_fai} -prob-loci \$(pwd)/${prob_loci} -ignore-contigs-file \$(pwd)/${ignore_contigs_file} -thousand-genomes-loc \$(pwd)/${thousand_genomes_loc} -impute-info \$(pwd)/${impute_info} ${male_flag}"
-    def impute_block = run_impute_here
-        ? 'for stage in imputefromaf impute combineimpute haplotypebafs cleanuppostbaf plothaplotypes; do for c in $(seq 1 23); do bb $stage $c; done; done'
-        : 'cp -rL chrom_files/*/. tmpBattenberg/'
     """
-    bb() { battenberg.pl -p "\$1" -index "\$2" -outdir . ${refs}; }
-
+    # Copy the base directory, dereferencing links, then overlay the phasing
+    # output of each chromosome.
     cp -rL tmpBattenberg_base tmpBattenberg
-    ${impute_block}
+    cp -rL chrom_files/*/. tmpBattenberg/
 
-    bb combinebafs 1
-    bb segmentphased 1
-    bb fitcn 1
-    bb subclones 1
+    (
+        cd tmpBattenberg
+        battenberg_fit.R ${tumor_name} ../${impute_info} ${is_male}
+        reorder_subclones.py ${tumor_name}_copynumber_extended.txt ${tumor_name}_subclones.txt
+        cp ${tumor_name}_BattenbergProfile_average.png ${tumor_name}_genomewide_cn.png
+    )
 
-    # Optimal-bounds tumour PNG (assets/ascat.R).
-    for png in tmpBattenberg/*Tumor*.png; do
-        [ -e "\$png" ] || continue
-        base=\$(basename "\$png" .png)
-        cp "\$png" "tmpBattenberg/\${base}_original.png"
-        Rscript ${ascat_r} "\$png" \
-            tmpBattenberg/${tumor_name}_mutantLogR.tab \
-            tmpBattenberg/${tumor_name}_mutantBAF.tab \
-            ${tumor_name}
-    done
-
-    python3 ${reorder_subclones} \
-        tmpBattenberg/${tumor_name}_subclones.txt \
-        tmpBattenberg/${tumor_name}_subclones.reordered.txt
-    mv tmpBattenberg/${tumor_name}_subclones.reordered.txt tmpBattenberg/${tumor_name}_subclones.txt
-
-    python3 ${plot_genomewide_cn} \
-        tmpBattenberg/${tumor_name}_subclones.txt --label subclones_original
-
-    # subclones_original/ = the SUBCLONES_PATTERNS from tmpBattenberg
     mkdir subclones_original
-    cp tmpBattenberg/*_subclones_*.png tmpBattenberg/*_genomewide_cn.png tmpBattenberg/*_rho_and_psi.txt tmpBattenberg/*_subclones.txt subclones_original/
+    cp tmpBattenberg/*_subclones_chr*.png tmpBattenberg/*_genomewide_cn.png tmpBattenberg/*_rho_and_psi.txt tmpBattenberg/*_purity_ploidy.txt tmpBattenberg/*_subclones.txt tmpBattenberg/*_copynumber*.txt subclones_original/
 
-    cp tmpBattenberg/${tumor_name}_subclones.txt .
-    cp tmpBattenberg/${tumor_name}_rho_and_psi.txt .
-    cp tmpBattenberg/*.png . 2>/dev/null || true
+    cp tmpBattenberg/${tumor_name}_subclones.txt tmpBattenberg/${tumor_name}_rho_and_psi.txt tmpBattenberg/${tumor_name}_purity_ploidy.txt .
+    cp tmpBattenberg/*.png .
     """
 
     stub:
-    // The overlay half of impute_block only. The other half shells out to
-    // battenberg.pl, which a stub run has no business calling.
-    def stub_overlay = run_impute_here ? '' : 'cp -rL chrom_files/*/. tmpBattenberg/'
     """
     cp -rL tmpBattenberg_base tmpBattenberg
-    ${stub_overlay}
-    touch tmpBattenberg/${tumor_name}_subclones.txt tmpBattenberg/${tumor_name}_rho_and_psi.txt
-    touch tmpBattenberg/${tumor_name}_subclones_chr1.png tmpBattenberg/${tumor_name}_genomewide_cn.png
+    cp -rL chrom_files/*/. tmpBattenberg/
+    for f in _subclones.txt _rho_and_psi.txt _purity_ploidy.txt _copynumber.txt _copynumber_extended.txt _subclones_chr1.png _genomewide_cn.png .tumour.png .germline.png; do
+        touch tmpBattenberg/${tumor_name}\$f
+    done
+
     mkdir subclones_original
-    cp tmpBattenberg/${tumor_name}_subclones.txt tmpBattenberg/${tumor_name}_rho_and_psi.txt tmpBattenberg/${tumor_name}_subclones_chr1.png tmpBattenberg/${tumor_name}_genomewide_cn.png subclones_original/
-    cp tmpBattenberg/${tumor_name}_subclones.txt tmpBattenberg/${tumor_name}_rho_and_psi.txt .
-    touch ${tumor_name}_Tumor.png
+    cp tmpBattenberg/*_subclones_chr*.png tmpBattenberg/*_genomewide_cn.png tmpBattenberg/*_rho_and_psi.txt tmpBattenberg/*_purity_ploidy.txt tmpBattenberg/*_subclones.txt tmpBattenberg/*_copynumber*.txt subclones_original/
+
+    cp tmpBattenberg/${tumor_name}_subclones.txt tmpBattenberg/${tumor_name}_rho_and_psi.txt tmpBattenberg/${tumor_name}_purity_ploidy.txt .
+    cp tmpBattenberg/*.png .
     """
 }

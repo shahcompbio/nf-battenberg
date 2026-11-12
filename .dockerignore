@@ -1,3 +1,3 @@
-# The Dockerfile copies its toolchain from another image and adds Python via
-# uv. Nothing from the repo goes into the build, so keep the whole context out.
+# The Dockerfile fetches every source at a pinned commit or checksum. Nothing
+# from the repo goes into the build, so keep the whole context out.
 *

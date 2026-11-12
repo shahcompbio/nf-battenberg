@@ -6,12 +6,6 @@ results*/
 .nf-test/
 .nf-test.log
 
-# tests/mini: SAM sources regenerate from generate.py; the .bam is committed
-tests/mini/*.sam
-tests/mini/_tmp.bam
-tests/mini/out*/
-tests/mini/prior/
-
 # Python
 __pycache__/
 *.py[cod]
@@ -23,8 +17,6 @@ __pycache__/
 # Claude Code agent worktrees
 .claude/worktrees/
 
-# matplotlib font cache (MPLCONFIGDIR fallback)
-fontlist-v*.json
 
 # docker save output from the HPC Singularity workflow (see README)
 nf-battenberg-*.tar
