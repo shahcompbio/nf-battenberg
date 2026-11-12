@@ -1,4 +1,3 @@
-include { READ_BAM_META   } from '../../modules/local/read_bam_meta.nf'
 include { ALLELE_COUNT    } from '../../modules/local/allele_count.nf'
 include { PREPROCESS      } from '../../modules/local/preprocess.nf'
 include { IMPUTE          } from '../../modules/local/impute.nf'
@@ -6,6 +5,7 @@ include { BATTENBERG_CORE } from '../../modules/local/battenberg_core.nf'
 
 workflow SUBCLONES {
     take:
+    names                   // tuple(tumor_name, normal_name) from READ_BAM_META
     bams                    // tuple(tumor_bam, tumor_bai, normal_bam, normal_bai)
     prob_loci
     thousand_genomes_loc
@@ -16,8 +16,6 @@ workflow SUBCLONES {
     is_male
 
     main:
-    names = READ_BAM_META(bams).names
-
     // 46-way scatter: chromosomes 1..23 for the tumour and the normal.
     allele_in = names
         .combine(bams)
@@ -46,9 +44,7 @@ workflow SUBCLONES {
     // beside PREPROCESS.
     tumour_counts = counts.filter { s, _c, _f -> s == 'tumor' }.map { _s, c, f -> tuple(c, f) }
     normal_counts = counts.filter { s, _c, _f -> s == 'normal' }.map { _s, c, f -> tuple(c, f) }
-    impute_in = names
-        .combine(tumour_counts.join(normal_counts))
-        .map { tn, nn, c, tf, nf -> tuple(tn, nn, c, tf, nf) }
+    impute_in = names.combine(tumour_counts.join(normal_counts))
 
     IMPUTE(impute_in, prob_loci, impute_info, impute_dir, is_male)
 
@@ -60,10 +56,11 @@ workflow SUBCLONES {
     )
 
     emit:
-    workdir       = BATTENBERG_CORE.out.workdir
-    solution      = BATTENBERG_CORE.out.solution
-    subclones     = BATTENBERG_CORE.out.subclones
-    rho_psi       = BATTENBERG_CORE.out.rho_psi
-    purity_ploidy = BATTENBERG_CORE.out.purity_ploidy
-    plots         = BATTENBERG_CORE.out.plots
+    BATTENBERG_CORE.out.workdir.map { _tn, _nn, wd -> wd }.mix(
+        BATTENBERG_CORE.out.solution,
+        BATTENBERG_CORE.out.subclones,
+        BATTENBERG_CORE.out.rho_psi,
+        BATTENBERG_CORE.out.purity_ploidy,
+        BATTENBERG_CORE.out.plots,
+    )
 }

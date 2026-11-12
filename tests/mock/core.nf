@@ -8,18 +8,19 @@ workflow {
     BATTENBERG_CORE(
         channel.value(tuple(params.tumor_name, params.normal_name, file(params.base))),
         channel.fromPath(params.chrom_dir, type: 'dir').collect(),
-        file(params.impute_info),
+        file("${params.refdir}/impute/impute_info.txt"),
         params.sex.toUpperCase() == 'MALE',
     )
 
     publish:
-    workdir  = BATTENBERG_CORE.out.workdir.map { _tn, _nn, wd -> wd }
-    solution = BATTENBERG_CORE.out.solution
-    files    = BATTENBERG_CORE.out.subclones.mix(BATTENBERG_CORE.out.rho_psi, BATTENBERG_CORE.out.purity_ploidy)
+    results = BATTENBERG_CORE.out.workdir.map { _tn, _nn, wd -> wd }.mix(
+        BATTENBERG_CORE.out.solution,
+        BATTENBERG_CORE.out.subclones,
+        BATTENBERG_CORE.out.rho_psi,
+        BATTENBERG_CORE.out.purity_ploidy,
+    )
 }
 
 output {
-    workdir  { path '.' }
-    solution { path '.' }
-    files    { path '.' }
+    results { path '.' }
 }

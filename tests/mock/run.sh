@@ -16,17 +16,17 @@ t=IID_H216466_T01_01_WG01
 py=${PYTHON:-python3}
 
 # Fixture: slice the inputs once. The source folder is only read.
-mkdir -p "$out/input" "$out/base" "$out/chr18_out"
+mkdir -p "$out/input/impute" "$out/base" "$out/chr18_out"
 cd "$out"
 for f in _mutantBAF.tab _mutantLogR_gcCorrected.tab _alleleCounts.tab _chr18_heterozygousMutBAFs_haplotyped.txt; do
     [ -s "input/$t$f" ] || awk -F'\t' 'NR == 1 || ($1 == "18" && $2 < 20000000)' "$src/$t$f" > "input/$t$f"
 done
-printf '18\timpute/x.legend\timpute/x.map\timpute/x.hap.gz\t0\t80000000\t1\n' > input/impute_info.txt
+printf '18\timpute/x.legend\timpute/x.map\timpute/x.hap.gz\t0\t80000000\t1\n' > input/impute/impute_info.txt
 ln -sf ../input/"$t"_mutantBAF.tab ../input/"$t"_mutantLogR_gcCorrected.tab ../input/"$t"_alleleCounts.tab base/
 ln -sf ../input/"$t"_chr18_heterozygousMutBAFs_haplotyped.txt chr18_out/
 rm -rf subclones forcecn refitcn finalise refit_prior work .nextflow*
 
-common=(-c "$repo/tests/mock/mock.config" --bin_dir "$repo/bin" --impute_info "$out/input/impute_info.txt" --sex MALE)
+common=(-c "$repo/tests/mock/mock.config" --bin_dir "$repo/bin" --refdir "$out/input" --sex MALE)
 bams=(--tumor_bam "$repo/tests/mock/T01.bam" --normal_bam "$repo/tests/mock/N01.bam")
 
 nextflow -q run "$repo/tests/mock/core.nf" "${common[@]}" -output-dir "$out/subclones" \

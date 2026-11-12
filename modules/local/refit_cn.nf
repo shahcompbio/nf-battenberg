@@ -9,7 +9,7 @@
 // The segmentation in tmpBattenberg/ is reused.
 //
 // `solution_dir` (the subclones_chr../subclones_rho.. directory name) is
-// computed in the calling subworkflow.
+// computed in main.nf.
 
 process REFIT_CN {
     tag "${tumor_name}:${mode}"
