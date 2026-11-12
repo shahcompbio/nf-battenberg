@@ -447,7 +447,7 @@ The following table sets each row of today's output contract (`nf:README.md:148-
 | `*_original.png` | break | The `ascat.R` redraw loop makes it, and it matches nothing on 3.0.0 names. |
 | `*Germline*.png`; key `normal_png` | renamed | 3.0.0 writes `<t>.germline.png`; the glob `*_Germline*.png` misses it (`app:battenberg/apps.py:263`). |
 | `*distance.png`; key `distance` | same name, different content | Now `ASCAT::ascat.plotSunrise` (`bb:R/clonal_ascat.R:1433-1440`). |
-| `*_subclones_chr{1..22,X,Y}.png`; keys `subclones_chr_*` | same name, different content | LogR axis ±3 instead of ±1, lines at segments and breakpoints (`bb:R/plotting.R:47-91`). |
+| `*_subclones_chr{1..22,X}.png`; keys `subclones_chr_*` | same name, different content | LogR axis ±3 instead of ±1, lines at segments and breakpoints (`bb:R/plotting.R:47-91`). |
 | Undeclared key `subclones_png` | same name, different content | Same glob as the per-chromosome keys, set only before `SUCCEEDED` (`app:battenberg/apps.py:251-253`). |
 | `{tumor}_genomewide_cn.png`; keys `genomewide_cn_plot_01..05` | same name, different content | A copy of `callSubclones`' `<t>_BattenbergProfile_average.png`. |
 | `subclones_original/`, `subclones_chr*/`, `subclones_rho*/` | pipeline-only | The `cp` of `*_subclones.txt` into each needs the rebuilt file. |
@@ -720,6 +720,9 @@ Caveman inputs. The image is `shahcompbio/nf-battenberg:3.0.0`, and the app is `
 | Genome-wide plot | `<t>_genomewide_cn.png` is a copy of 3.0.0's `<t>_BattenbergProfile_average.png`, which replaces the pipeline's own drawing. Each segment shows the fraction-weighted average of its two copy-number states, so changes in a subclone show. The x-axis counts SNPs, not base pairs; the y-axis runs from 0 to 5; the title gives ploidy, purity, and `PGA.is.clonal` instead of the solution folder. |
 | Allele counts | `alleleCounter` with 3.0.0's options replaces the Nim counter that 1.4.0, 1.4.1 and 1.5.0 used. Counts match upstream 3.0.0, and differ from the Nim counter's at about a third of positions, mean depth −0.4 % (measured against 1.5.0). |
 | Retries | Only scheduler exits (130-145, 104, missing code) retry, up to 3 attempts at 1x/2x/3x memory and time; an R error fails on the first attempt. |
+| Plot slots | `genomewide_cn_plot_01` always holds `subclones_original`, and `_02` to `_05` hold the four newest other solutions, oldest first. Before, the slots held the five oldest, so after a sixth solution the newest attempt didn't show. |
+| chrY plot key | `subclones_chr_Y` no longer exists. 3.0.0 draws no per-chromosome plot for Y, so the key was always empty. |
+| `versions.yml` | The pipeline no longer writes `pipeline_info/versions.yml`. Nothing read it, and the image tag pins the tools. |
 
 ### Validation
 
@@ -824,7 +827,10 @@ These don't count toward the breaks, but the project lead should know about them
 - **`min_goodness` filters nothing.** The 0.63 setting meets a goodness in percent
   (`cgp:share/battenberg/ascat.R:1474,1480`); `battenberg()` passes the same 0.63
   (`bb:R/battenberg.R:94`).
-- **`reorder_subclones.py` swaps states but not their `SDfrac` and confidence-interval columns**
-  (`nf:bin/reorder_subclones.py:34-46`).
+- **The `frac1` confidence interval is unreliable in both versions.** `reorder_subclones.py`, like
+  1.4.0, swaps the two states but not the `frac1_*_0.025` and `frac1_*_0.975` columns
+  (`nf:bin/reorder_subclones.py:34-46`). Swapping them wouldn't help: in the mixed segments of
+  project 575, `frac1` falls inside its own interval in 33 to 70 % of cases in 1.4.0 and 30 to 55 %
+  in 3.0.0, and `frac2` about as often. Nothing in Isabl reads these columns. Left as it is.
 - **1.4.0 never deletes its `impute2` chunk files**, so they reach the published `tmpBattenberg/`
   (`Implement.pm:114-115`).
