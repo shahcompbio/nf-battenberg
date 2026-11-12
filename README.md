@@ -32,21 +32,19 @@ pipeline this one replaced.
   Battenberg 3.0.0 on R 4.6, ASCAT 3.2.0, `impute2` 2.3.2, `alleleCounter`,
   `samtools`, and Python 3.12 with pandas for `bin/*.py`. See
   [Container](#container).
-- The Battenberg reference bundle. Pass `--refdir <dir>` to take every panel
-  from it by its conventional name, or pass a panel flag to override one:
+- The Battenberg reference bundle. Pass `--refdir <dir>`. The pipeline reads
+  every panel from it at these paths:
 
-  | Parameter | Default under `--refdir` |
-  |---|---|
-  | `--impute_info` | `impute/impute_info.txt` |
-  | `--impute_dir` | `impute/` |
-  | `--thousand_genomes_loc` | `1000genomesloci/` |
-  | `--prob_loci` | `probloci.txt.gz` |
-  | `--gc_correction_dir` | `battenberg_wgs_gc_correction_1000g_v3/` (`1000_genomes_GC_corr_chr_<c>.txt.gz`) |
-  | `--replic_timing_dir` | `battenberg_wgs_replic_correction_1000g_v3/` (`1000_genomes_replication_timing_chr_<c>.txt.gz`) |
+  - `impute/impute_info.txt`
+  - `impute/`
+  - `1000genomesloci/`
+  - `probloci.txt.gz`
+  - `battenberg_wgs_gc_correction_1000g_v3/` (`1000_genomes_GC_corr_chr_<c>.txt.gz`)
+  - `battenberg_wgs_replic_correction_1000g_v3/` (`1000_genomes_replication_timing_chr_<c>.txt.gz`)
 
   The three paths in each `impute_info` row are relative, such as
   `impute/ALL_..._chr1_impute.legend`. They resolve against the task
-  directory, where the pipeline stages `--impute_dir` as `impute/`.
+  directory, where the pipeline stages `<refdir>/impute` as `impute/`.
   Column 1 names the chromosome (`1`..`22`, `X`), and 3.0.0 names its
   per-chromosome files after it. The production bundle names chromosome X
   `chr23` (loci, alleles) and `chr_23` (GC, replication timing); the pipeline
@@ -54,7 +52,8 @@ pipeline this one replaced.
 
 ## Architecture
 
-`main.nf`, `subworkflows/local/`, and `modules/local/` are the pipeline.
+`main.nf`, `subworkflows/local/subclones.nf`, and `modules/local/` are the
+pipeline.
 The Battenberg R functions run inside the processes and don't appear in the
 diagrams.
 The Isabl `BATTENBERG` app is the production caller
@@ -176,7 +175,7 @@ no allele counts and no impute panels.
 | `{tumor}_genomewide_cn.png`, also in each `subclones_*/`: a copy of that fit's `{tumor}_BattenbergProfile_average.png` | `subclones`, `refitcn`, `forcecn`, `finalise` |
 | `subclones_original/`, `subclones_chr*/`, `subclones_rho*/`: the plots, `_rho_and_psi.txt`, `_purity_ploidy.txt`, `_subclones.txt`, `_copynumber*.txt` | `subclones`, `refitcn`, `forcecn` |
 | `intermediates.tar.gz`, `CAVEMAN_NCONTAMINATION.txt`, `{tumor}_caveman_{tumour,normal}_cn_input.txt` | `finalise` |
-| `.script.sh`, `pipeline_info/execution_{report,timeline}*.html` | all (the app surfaces these) |
+| `.script.sh`, `pipeline_info/execution_{report,timeline}*.html` | all. The app registers all three, and the report and timeline are optional |
 
 Gone since 1.5.0: `{tumor}_battenberg_cn.vcf.gz`, `*_original.png`, the
 `*Tumor*.png` and `*Germline*.png` names, and the top-level
@@ -193,14 +192,11 @@ purity/ploidy solution; run `finalise` once the `subclones` plots look right.
 |---|---|
 | `docker` | Local run with Docker. |
 | `singularity` | Local run with Singularity. |
-| `hpc_slurm` | Slurm executor with Singularity. |
-| `hpc_lsf` | LSF executor with Singularity. |
 | `test` | Stub inputs from `tests/data/`. |
 
-`hpc_slurm` and `hpc_lsf` set the executor and nothing else, so a cluster that
-needs a partition, an account, or a Singularity cache also needs `-config` with
-a site file. See [Isabl integration](#isabl-integration) for the one the
-`BATTENBERG` app ships.
+A cluster run passes `-config` with a site file that sets the executor,
+partition, and Singularity settings. [Isabl integration](#isabl-integration)
+shows the one the `BATTENBERG` app ships.
 
 ### subclones
 
@@ -209,7 +205,7 @@ Required parameters:
 - **`--tumor_bam`, `--normal_bam`**: indexed WGS BAMs, each with its `.bai`
   alongside.
 - **`--sex`**: `MALE` or `FEMALE`.
-- **`--refdir`**, or each panel flag from [Requirements](#requirements).
+- **`--refdir`**: the reference bundle from [Requirements](#requirements).
 - **`--outdir`**: the output directory. Nextflow creates it if it's missing.
 
 ```bash
@@ -224,7 +220,7 @@ Output: the copy-number profile, the purity and ploidy in `rho_and_psi` and
 
 ### refitcn and forcecn (optional)
 
-Both take the BAMs, `--sex` and `--impute_info` (or `--refdir`) plus:
+Both take the BAMs, `--sex` and `--refdir` plus:
 
 - **`--prior_outdir`**: the `subclones` output directory to resume from.
 - `refitcn`: **`--chromosome`, `--start_position`, `--major_allele`,
@@ -286,10 +282,6 @@ until someone updates it to match:
 - the process names in `nextflow.config`. A cluster profile on the app side
   overrides `process.container` and can select a process by name, so a rename
   silently drops that override.
-
-The app does not use the `hpc_slurm` or `hpc_lsf` profiles. It passes its own
-cluster profile with `-config`, which sets the executor itself. Those profiles
-remain for a manual run.
 
 Source of truth on the app side:
 `apps/battenberg/{apps.py,constants.py,signals.py}`,
@@ -378,8 +370,7 @@ git -C /data1/shahs3/isabl_data_lake/software/nf-battenberg fetch --tags
 git -C /data1/shahs3/isabl_data_lake/software/nf-battenberg checkout <ref>
 ```
 
-The clone's checked-out ref is the pin. `nf_battenberg_revision` only applies
-when `nf_battenberg` names an `org/repo` project instead of a directory.
+The clone's checked-out ref is the pin.
 
 #### The four steps
 
@@ -433,10 +424,7 @@ Each placeholder and the setting behind it:
 
 - `<pipeline>` — `nf_battenberg`, the shared clone from setup step 4. Running a
   directory needs no credentials and no network, which is what an org-private
-  repo and several accounts leave you with. Set `nf_battenberg` to an
-  `org/repo` project instead where the pipeline is public or the site has
-  working Nextflow SCM credentials; `nf_battenberg_revision` then adds
-  `-revision` and applies only in that case.
+  repo and several accounts leave you with.
 - `<cluster profile>` — `nf_config`, by default `apps/battenberg/iris.config`.
   A `-config` file outranks this repo's `nextflow.config`, so it wins on the
   executor, the partition, `process.container` and `params.refdir`. There is no
@@ -457,10 +445,6 @@ directory survives a failure and `-resume` picks it up. A successful run
 deletes it, and a later restart starts over. That costs nothing here:
 `refitcn`, `forcecn` and `finalise` resume from the published `tmpBattenberg/`,
 not from the Nextflow work directory.
-- `head_job.err` reporting `Cannot read project manifest ... Remote resource not
-  found` against `api.github.com` means `nf_battenberg` still names an
-  `org/repo` project that the run cannot authenticate to. GitHub answers 404,
-  not 403, for a repo the caller cannot see. Point it at the clone.
 
 ### Parameters in `nf-params.json`
 
@@ -469,10 +453,9 @@ not from the Nextflow work directory.
 | `step` | all | `subclones` \| `refitcn` \| `forcecn` \| `finalise` |
 | `outdir` | all | the analysis directory, already created |
 | `tumor_bam`, `normal_bam` | all | registered indexed BAMs; the `.bai` is alongside each |
-| `refdir` | all | the Battenberg panel bundle directory; the six panels below default to conventional paths inside it. The app sets it in the cluster profile, not here: `-params-file` outranks a config `params` block, so a value in both would hide the profile's |
-| `prob_loci`, `thousand_genomes_loc`, `impute_info`, `impute_dir`, `gc_correction_dir`, `replic_timing_dir` | all | the six reference panels; each overrides its `refdir`-derived default when set. The app sets none of them |
+| `refdir` | all | the Battenberg panel bundle directory. The pipeline reads every panel from it. The app sets it in the cluster profile, not here: `-params-file` outranks a config `params` block, so a value in both would hide the profile's |
 | `sex` | all | `MALE` \| `FEMALE` |
-| `prior_outdir` | `refitcn`, `forcecn`, `finalise` | equals `outdir`; the `tmpBattenberg/` to resume from |
+| `prior_outdir` | `refitcn`, `forcecn`, `finalise` | the directory that holds the `tmpBattenberg/` to resume from. The app doesn't set it, and the pipeline defaults it to `outdir` |
 | `chromosome`, `start_position`, `major_allele`, `minor_allele` | `refitcn` | the named segment |
 | `rho`, `psi` | `forcecn` | the forced purity and ploidy |
 | `subclones_dir` | `finalise` | the chosen solution directory |
@@ -481,7 +464,8 @@ not from the Nextflow work directory.
 
 The app matches each result in the [Output contract](#output-contract) by
 glob. There's no fallback pattern, so a missing or renamed file fails the
-analysis after the run finishes.
+analysis after the run finishes. The Nextflow report and timeline are the
+exception: they're optional, and a missing one leaves an empty result.
 
 - A `finalise` analysis reaches `FINISHED`. Every other step stops at
   `IN_PROGRESS` for a person to review the `subclones` plots.
@@ -493,8 +477,9 @@ analysis after the run finishes.
   the top level (the accepted solution).
 - Once `subclones` has a result, Isabl won't rerun it without an explicit
   force.
-- On success Isabl launches Brass and Caveman on the pair; Caveman reads the
-  `caveman_*` and `NCONTAMINATION` files.
+- On success Isabl launches Brass and Caveman on the pair. Caveman doesn't
+  read the `caveman_*` or `NCONTAMINATION` files today, because someone
+  commented out the lines that pick its copy-number source app.
 - On failure, Isabl resets the analysis to the first step, so a restart
   begins at `subclones`.
 

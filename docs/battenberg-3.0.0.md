@@ -19,6 +19,8 @@ subclone table, the purity and ploidy values, the plots behind three result keys
 `intermediates.tar.gz`. All 11 can
 close inside the pipeline without patching the R package, but purity, ploidy, and the subclone
 calls themselves can't match today's values, because 3.0.0 GC-corrects LogR and merges segments.
+The `battenberg_3.0.0` branches close or ship all 11 breaks, as [Implementation](#implementation)
+describes.
 
 ## How to read the citations
 
@@ -430,7 +432,7 @@ The following table sets each row of today's output contract (`nf:README.md:148-
 | `intermediates.tar.gz` | pipeline-only | `FINALISE` builds it; it misses the GC-corrected LogR, and its files lose the `snpN` column. |
 | `CAVEMAN_NCONTAMINATION.txt` | pipeline-only | Reads only `FRAC_GENOME` rho, so it works on 3.0.0. |
 | `{tumor}_caveman_{tumour,normal}_cn_input.txt`; keys `caveman_tumour_cn`, `caveman_normal_cn` | break | Built from the CN VCF and, for males, from cgpBattenberg's `fastPCF.R`; 3.0.0 provides neither. |
-| `.script.sh`, `pipeline_info/execution_{report,timeline}*.html`; `NEXTFLOW_RESULTS` keys | pipeline-only | Nextflow writes them (`app:battenberg/apps.py:12,112`). |
+| `.script.sh`, `pipeline_info/execution_{report,timeline}*.html`; `NEXTFLOW_RESULTS` keys | pipeline-only | Nextflow writes them. The app registers the report and timeline as optional results (`application_results` in `app:battenberg/apps.py`). |
 | `tmpBattenberg/` (resume directory) | same name, different content | Most intermediate files change name or layout; see the earlier sections. |
 
 `main.nf` also publishes `{tumor}_mutantLogR.tab` at the top of `--outdir`
@@ -454,42 +456,52 @@ unchanged name.
 1. **GC-correction files.** 3.0.0 stops without them and production has none. To close: add the
    GRCh37 GC tarball to `<refdir>` and pass `gccorrectprefix`, after checking that its positions
    cover production's loci; or keep today's LogR with the `getBAFsAndLogRs()` route in the
-   allele-counting section (inferred to work).
+   allele-counting section (inferred to work). Closed: the bundle now holds the GC and
+   replication-timing folders.
 2. **Chromosome X file names.** 3.0.0 names X files after `impute_info` column 1, while production
    uses `chr23`. A mismatch sends X down the SNP6 path silently. To close: add `chrX` links for
    the loci and allele files, have `ALLELE_COUNT` emit `_chrX`, and confirm column 1 of
-   production's `impute_info.txt`.
+   production's `impute_info.txt`. Closed: the pipeline links `chr23` to `X` in each task.
 3. **`subclones.txt` renamed and split.** Breaks key `subclones`, the contract row, the
    `subclones_*/` copies, the refit validator (`app:battenberg/utils.py:43-46`), the FGA table,
    and the CN VCF writer. To close: after `battenberg()`, run `reorder_subclones.py` on
    `_copynumber_extended.txt` and write `<t>_subclones.txt` with an empty-header index column,
    which reproduces today's 68-field layout. Don't rename `output.file`, because
-   `callChrXsubclones` hard-codes the 3.0.0 names.
+   `callChrXsubclones` hard-codes the 3.0.0 names. Closed: `reorder_subclones.py` rebuilds the
+   68-field file.
 4. **Raw-data plots renamed.** Breaks `target_png`, `normal_png`, `*_original.png`, and the
    `ascat.R` redraw. To close: rename or link `<t>.tumour.png` and `<t>.germline.png` to the old
    pattern, or change the app's globs in a new app version; port `ascat.R` to the three-column
-   `.tab` files or drop the redraw.
+   `.tab` files or drop the redraw. Ships: the app's globs follow the 3.0.0 names, and the
+   pipeline no longer writes `*_original.png`.
 5. **Copy-number VCF gone.** To close: vendor `battenberg_CN_to_VCF.pl` with `cgpVcf`, PCAP, and
    `Bio::DB::Sam`, or write a small replacement from the rebuilt `_subclones.txt`. No Isabl
-   consumer reads the VCF, so dropping it from the contract is also an option.
+   consumer reads the VCF, so dropping it from the contract is also an option. Ships: the
+   pipeline drops the VCF.
 6. **Caveman inputs lose their sources.** To close: have `caveman_cn_inputs.py` read
    `nMaj1_A + nMin1_A` from the rebuilt `_subclones.txt` instead of the VCF (inferred to give
    identical values), and either take male X from `callChrXsubclones` or point
-   `calc_chrX_cn.R` at `Battenberg:::selectFastPcf` and fix its column filter.
+   `calc_chrX_cn.R` at `Battenberg:::selectFastPcf` and fix its column filter. Closed: the
+   Caveman inputs come from the rebuilt table, and male X from `callChrXsubclones`.
 7. **No refit entry point.** `battenberg()` can't take a preset rho and psi. To close: run
    `fit.copy.number(use_preset_rho_psi=T, ...)`, `callSubclones()`, `callChrXsubclones()` for a
    male, and the plot steps directly in `REFIT_CN`, then rebuild `_subclones.txt` as in item 3.
+   Closed: `REFIT_CN` calls `fit.copy.number` with a preset.
 8. **The subclone calls change.** Segment merging, masking to `NA`, GC-corrected LogR, and the 3.0.0
    male X rows change row count, boundaries, and values. `NA` rows likely break the `int()` casts
    in the FGA table and `caveman_cn_inputs.py` (inferred; `app:battenberg/utils.py:131-133`). To
-   close: accept the new calls, and decide how to treat masked rows.
+   close: accept the new calls, and decide how to treat masked rows. Ships: accepted, see
+   [Breaks that ship](#breaks-that-ship).
 9. **The purity and ploidy values change.** Same file and columns, different numbers, and a refit no
    longer returns the requested rho and psi exactly. `brass`, `jabba`, and `clonality` consume
-   these values. To close: accept and document, and decide which ploidy to report.
+   these values. To close: accept and document, and decide which ploidy to report. Ships:
+   accepted, see [Breaks that ship](#breaks-that-ship).
 10. **Plots change under the same name.** `distance`, `subclones_chr_*`, and `subclones_png` now
     use the 3.0.0 drawings. To close: nothing beyond telling reviewers who read the plots.
+    Ships: accepted, see [Breaks that ship](#breaks-that-ship).
 11. **`intermediates.tar.gz` changes content.** It omits `_mutantLogR_gcCorrected.tab`, and its
     files lose the `snpN` column. To close: add `*_gcCorrected.tab` to the `FINALISE` patterns.
+    Closed: the tarball holds the GC-corrected LogR.
 
 ## The chr18 run
 
@@ -620,7 +632,11 @@ Caveman inputs. The image is `shahcompbio/nf-battenberg:3.0.0`, and the app is `
 | `tmpBattenberg/` | Holds the 3.0.0 working files, no allele counts, no impute panels. No step resumes from a 1.x analysis. |
 | Reference bundle | Needs `battenberg_wgs_gc_correction_1000g_v3/` and `battenberg_wgs_replic_correction_1000g_v3/` under `refdir`. The pipeline links the `chr23` and `chr_23` files to `X` inside each task. |
 | Fixed seeds | Preprocessing and the subclone bootstrap use seed 1, so reruns repeat exactly. `battenberg()` seeds `callSubclones` from the clock. |
-| Parameters | `--reference`, `--ignore_contigs_file`, `--scatter_impute`, `--species`, `--assembly`, `--tumor_bai`, `--normal_bai`, and `--publish_dir_mode` no longer exist; the app stops passing them. The index is `<bam>.bai`. |
+| Parameters | `--reference`, `--ignore_contigs_file`, `--scatter_impute`, `--species`, `--assembly`, `--tumor_bai`, `--normal_bai`, `--publish_dir_mode`, and the six panel flags `--impute_info`, `--impute_dir`, `--thousand_genomes_loc`, `--prob_loci`, `--gc_correction_dir`, and `--replic_timing_dir` no longer exist. The app stops passing them. Every panel comes from `--refdir`, which every step requires. The index is `<bam>.bai`. |
+| Profiles | `hpc_slurm` and `hpc_lsf` no longer exist. A cluster run passes `-config` with a site file. |
+| App settings | `nf_battenberg_revision` no longer exists, and `nf_battenberg` must be a directory. The app no longer writes `prior_outdir` to `nf-params.json`, and the pipeline defaults it to `outdir`. |
+| Nextflow report and timeline | Optional results: a missing file leaves the result empty instead of failing the analysis. `app_script` stays required. Without `--outdir`, the trace, report, and timeline go to `results/pipeline_info`. |
+| Refit start position | `--start-position` is an integer at the command line. `nf-params.json` holds an integer, and a non-integer value fails before the analysis starts. |
 | Refit segment | `refitcn` accepts any position inside a segment (`startpos <= pos <= endpos`), through `Battenberg::suggest_refit`; the app still requires the exact start. |
 | Refit fidelity | A refit lands near the preset, within 5 % of the rho and ploidy ranges. The ploidy bounds widen to include the preset. |
 | `intermediates.tar.gz` | Also holds `_mutantLogR_gcCorrected.tab`. |
@@ -632,10 +648,10 @@ Caveman inputs. The image is `shahcompbio/nf-battenberg:3.0.0`, and the app is `
 
 The lead ruled out genome-scale runs for this step. These checks ran on 2026-10-30:
 
-- `nextflow lint -o concise .`: 13 files, no errors.
+- `nextflow lint -o concise .`: no errors.
 - `nf-test test`: 4 stub tests pass (`subclones`, `refitcn`, `forcecn`, `finalise`).
 - `nextflow run . -stub -profile test --step subclones`: 72 tasks succeed (1 + 46 + 1 + 23 + 1).
-- `pytest tests/test_bin.py`: 3 self-checks pass. App `tests/test_battenberg.py`: 30 pass.
+- `pytest tests/test_bin.py` and the app's `tests/test_battenberg.py` pass.
 - `tests/mock/run.sh`: the real `BATTENBERG_CORE`, `REFIT_CN`, and `FINALISE` scripts in the
   3.0.0 image, on the first 20 Mb of chr18 from the chr18 run, in about 40 seconds:
 
@@ -675,33 +691,34 @@ them.
    test the fit.
 2. **Answered: `impute2` with an empty `-seed`.** The chr18 run shows that `impute2` accepts it
    and uses seed 0, so phasing works and repeats exactly.
-3. **Decided: `impute2`** with production panels, no Beagle. **`impute2` or Beagle5.** Beagle needs a GRCh37 `bref3` panel, PLINK maps, a jar, and a Java
-   that accepts `-XX:+UseParallelOldGC`, and `javajre` doesn't reach it. Which engine to adopt?
+3. **Decided: `impute2`** with production panels, no Beagle. Beagle needs a GRCh37 `bref3` panel,
+   PLINK maps, a jar, and a Java that accepts `-XX:+UseParallelOldGC`, and `javajre` doesn't
+   reach it.
 4. **Answered: production `impute_info.txt`.** It names X `X` in column 1, like the upstream file.
    It has three X rows, with the two pseudoautosomal regions flagged `1` and the rest of X flagged
    `0`. Its paths are relative (`impute/...`). Both files list the same 1000 Genomes phase-1
    integrated v3 panels.
-5. **Decided: the pipeline links `chr_23` to `chr_X` inside each task, no bundle edits.** **GC files against production loci.** On chr18, all 1,042,322 LogR points kept a GC value, so
-   coverage holds there. The v3 GC and replication-timing files name X `chr_23`, while
-   `impute_info.txt` says `X`, so 3.0.0 looks for `chr_X` files and misses them. Renaming the files
-   in the reference bundle closes it; the other chromosomes still need the coverage check.
-6. **Decided: on, as upstream.** **GC correction on or off.** Adopt upstream GC correction (values change), or keep today's LogR
-   through the inferred `getBAFsAndLogRs()` route (parity with today, not upstream)?
+5. **Decided: the pipeline links `chr_23` to `chr_X` inside each task, no bundle edits.** The v3 GC
+   and replication-timing files name X `chr_23`, while `impute_info.txt` says `X`, so 3.0.0 looks
+   for `chr_X` files. On chr18, all 1,042,322 LogR points kept a GC value. The other chromosomes
+   still need that coverage check.
+6. **Decided: keep the upstream GC correction on.** Values change. The inferred
+   `getBAFsAndLogRs()` route would keep today's LogR, but it wouldn't follow upstream.
 7. **Answered: which ploidy to report.** The profile-based ploidy in `_purity_ploidy.txt`. In the
    genome-wide run, `FRAC_GENOME` column 3 says 2.44 against a final profile of 1.74.
-8. **Decided: accept a refit near the preset, and widen the ploidy bounds around it.** **Refit fidelity.** Is a refit acceptable if it lands close to the requested rho and psi
-   but not on them? Should refits widen `min_ploidy` and `max_ploidy`?
+8. **Decided: accept a refit near the preset, and widen the ploidy bounds around it.** 3.0.0
+   searches a window around the preset, so a refit lands close to the requested rho and psi but
+   not on them.
 9. **`wgspost`.** Which files does the external report tool read from `--cnv_dir`? Its code isn't
    in this workspace, so any rename in this document may break it.
-10. **Decided: keep `NA`; the FGA table and Caveman inputs skip those rows; the pipeline drops the CN VCF.** **Masked segments.** How should the FGA table, the Caveman inputs, and the CN VCF treat rows
-    with `NA` copy number?
-11. **Decided: `callChrXsubclones`; `calc_chrX_cn.R` deleted.** **Male chromosome X.** Use `callChrXsubclones` for the subclone table and the Caveman inputs,
-    or keep `calc_chrX_cn.R`? The two use different methods and inputs.
-12. **Decided: the `battenberg()` defaults.** **Settings that differ in the example script.** Keep the `battenberg()` defaults (segmentation
-    gamma 10, `max_rho` 1.0, grid search off, as today), or follow `battenberg_wgs.R` (gamma 20,
-    `max_rho` 1.02, grid search on)?
-13. **Decided: production's `probloci.txt.gz`.** **Problem-loci list.** Keep production's `probloci.txt.gz`, or adopt the bundle list or the
-    newer list without the MHC region?
+10. **Decided: keep `NA`; the FGA table and Caveman inputs skip those rows; the pipeline drops the
+    CN VCF.** 3.0.0 masks copy-number states larger than `max_allowed_state` as `NA`.
+11. **Decided: `callChrXsubclones`; `calc_chrX_cn.R` deleted.** `calc_chrX_cn.R` needed
+    cgpBattenberg's `fastPCF.R`, and `callChrXsubclones` already writes the male X rows.
+12. **Decided: the `battenberg()` defaults**: segmentation gamma 10, `max_rho` 1.0, grid search
+    off, as today. `battenberg_wgs.R` uses gamma 20, `max_rho` 1.02, and grid search on.
+13. **Decided: production's `probloci.txt.gz`.** The alternatives were the bundle list and the newer
+    list without the MHC region.
 14. **Answered: the `#CHR` header.** `getBAFsAndLogRs` renames the first column to `CHR` before it
     reads it, so the 1.4.x counts files work unchanged; the chr18 run read all 46 of them.
 
