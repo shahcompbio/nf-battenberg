@@ -470,6 +470,17 @@ has the reads of `caveman_*` and `purity`, but someone commented out the lines t
 source app, so the reads never run (`app:caveman/apps.py:87-91`). No
 consumer reads the CN VCF or `CAVEMAN_NCONTAMINATION.txt`.
 
+Which `BATTENBERG` version a consumer reads after the merge depends on how it finds the app:
+
+- **`brass` and `jabba` stay on 1.4.0.** They look up `BATTENBERG` by the record ID in their own
+  settings row (`purity_ploidy_application`), which `patch-settings` last wrote when
+  `BattenbergGRCh37` was 1.4.0. Nobody patches settings, so these apps keep reading 1.4.0 results
+  and never read 3.0.0 ones. A pair that only has a 3.0.0 analysis gives them no purity and no
+  ploidy. Moving them to 3.0.0 takes a deliberate settings patch of those two apps.
+- **`clonality` moves to 3.0.0 with the merge.** It takes the `BattenbergGRCh37` class from code
+  (`app:clonality/apps.py:120,127`), so it reads the 3.0.0 record as soon as the merged code is
+  installed. A pair that only has a 1.4.0 analysis gives it no purity.
+
 Caveman doesn't consume `BATTENBERG` results. Commit `0fb09af` (2022-04-07) commented out its
 lookup, and the lookup is still commented out on `master`. Every Caveman analysis of project 575 ran
 with `dummy_cn_profile.txt` and a normal contamination of 0.1. The production chain is `BWA_MEM`,
