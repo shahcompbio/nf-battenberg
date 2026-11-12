@@ -3,8 +3,10 @@
 # battenberg()'s default settings. With RHO and PSI it refits around that
 # preset: 3.0.0 searches a small window around it, so the fit lands near, not
 # on, the preset, and the bounds are widened so the preset itself is allowed.
+# With CHR POS MAJ MIN it takes the preset from suggest_refit, which declares
+# the segment at CHR:POS in the existing <t>_subclones.txt to be MAJ+MIN.
 #
-# Usage: battenberg_fit.R TUMOUR IMPUTE_INFO IS_MALE [RHO PSI]
+# Usage: battenberg_fit.R TUMOUR IMPUTE_INFO IS_MALE [RHO PSI | CHR POS MAJ MIN]
 # The working directory holds preprocessing's output (<t>_mutantBAF.tab,
 # <t>_mutantLogR_gcCorrected.tab, <t>_alleleCounts.tab) and either each
 # chromosome's <t>_chr<c>_heterozygousMutBAFs_haplotyped.txt or an existing
@@ -18,16 +20,23 @@
 suppressPackageStartupMessages(library(Battenberg))
 
 args <- commandArgs(trailingOnly = TRUE)
-if (!length(args) %in% c(3, 5)) stop("Usage: battenberg_fit.R TUMOUR IMPUTE_INFO IS_MALE [RHO PSI]")
+if (!length(args) %in% c(3, 5, 7)) stop("Usage: battenberg_fit.R TUMOUR IMPUTE_INFO IS_MALE [RHO PSI | CHR POS MAJ MIN]")
 tumour <- args[1]
 is_male <- switch(tolower(args[3]), true = TRUE, false = FALSE, stop("IS_MALE must be true or false, got: ", args[3]))
 chrom_names <- get.chrom.names(args[2], is_male)
-preset <- length(args) == 5
-rho <- if (preset) as.numeric(args[4]) else NA
-psi <- if (preset) as.numeric(args[5]) else NA
-if (preset && (is.na(rho) || is.na(psi))) stop("RHO and PSI must be numbers, got: ", args[4], " ", args[5])
-
 f <- function(suffix) paste0(tumour, suffix)
+preset <- length(args) > 3
+rho <- psi <- NA
+if (length(args) == 5) {
+  rho <- as.numeric(args[4])
+  psi <- as.numeric(args[5])
+  if (is.na(rho) || is.na(psi)) stop("RHO and PSI must be numbers, got: ", args[4], " ", args[5])
+} else if (length(args) == 7) {
+  r <- suggest_refit(f("_subclones.txt"), args[4], as.numeric(args[5]), as.numeric(args[6]), as.numeric(args[7]), NA, 1)
+  stopifnot(length(r$rho) == 1, r$rho >= 0, r$rho <= 1, r$psi_t >= 0)
+  rho <- r$rho
+  psi <- r$psi_t
+}
 if (!file.exists(f(".BAFsegmented.txt"))) {
   combine.baf.files(inputfile.prefix = f("_chr"), inputfile.postfix = "_heterozygousMutBAFs_haplotyped.txt",
                     outputfile = f("_heterozygousMutBAFs_haplotyped.txt"), chr_names = chrom_names)

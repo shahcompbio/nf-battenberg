@@ -1,10 +1,11 @@
 // refitcn / forcecn: refit the copy-number profile around a preset purity and
-// ploidy with Battenberg 3.0.0 through bin/battenberg_fit.R RHO PSI, then
-// rebuild <t>_subclones.txt, publish callSubclones' genome-wide profile as
+// ploidy with Battenberg 3.0.0 through bin/battenberg_fit.R, then rebuild
+// <t>_subclones.txt, publish callSubclones' genome-wide profile as
 // <t>_genomewide_cn.png and save the solution.
 //
-// refitcn computes the preset from one segment and its wanted allele copy
-// numbers (Battenberg::suggest_refit); forcecn takes it from the parameters. Both
+// refitcn passes one segment and its wanted allele copy numbers, and
+// battenberg_fit.R computes the preset with Battenberg::suggest_refit; forcecn
+// passes the preset rho and psi from the parameters. Both
 // refit and recompute ploidy: fit.copy.number lands near, not on, the preset.
 // The segmentation in tmpBattenberg/ is reused.
 //
@@ -29,8 +30,8 @@ process REFIT_CN {
 
     script:
     def a = refit_args
-    def rho_psi = mode == 'refitcn'
-        ? "\$(Rscript -e 'r <- Battenberg::suggest_refit(\"${tumor_name}_subclones.txt\", \"${a.chromosome}\", ${a.start_position}, ${a.major_allele}, ${a.minor_allele}, NA, 1); stopifnot(length(r\$rho) == 1, r\$rho >= 0, r\$rho <= 1, r\$psi_t >= 0); cat(sprintf(\"%.17g\\t%.17g\", r\$rho, r\$psi_t))')"
+    def preset = mode == 'refitcn'
+        ? "${a.chromosome} ${a.start_position} ${a.major_allele} ${a.minor_allele}"
         : "${a.rho} ${a.psi}"
     """
     # Copy the working directory, dereferencing links.
@@ -38,9 +39,7 @@ process REFIT_CN {
 
     (
         cd tmpBattenberg
-        RHO_PSI="${rho_psi}"
-        # Unquoted on purpose: split "rho<TAB>psi" into two arguments.
-        battenberg_fit.R ${tumor_name} ../${impute_info} ${is_male} \$RHO_PSI
+        battenberg_fit.R ${tumor_name} ../${impute_info} ${is_male} ${preset}
         reorder_subclones.py ${tumor_name}_copynumber_extended.txt ${tumor_name}_subclones.txt
         cp ${tumor_name}_BattenbergProfile_average.png ${tumor_name}_genomewide_cn.png
     )
