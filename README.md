@@ -245,7 +245,7 @@ rho/psi, not on it: read the new `_rho_and_psi.txt` and `_purity_ploidy.txt`.
 
 ### finalise
 
-Takes the BAMs and `--sex` plus:
+Takes the BAMs, `--sex` and `--refdir` plus:
 
 - **`--prior_outdir`**: the `subclones` output directory.
 - **`--subclones_dir`**: the solution directory to finalise.
