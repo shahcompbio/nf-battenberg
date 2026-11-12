@@ -4,7 +4,7 @@ This document compares, stage by stage, what the cgpBattenberg 1.4.0 R scripts d
 upstream R Battenberg 3.0.0 does, and measures how close 3.0.0 output gets to the output
 contract that `nf-battenberg` and the Isabl `BATTENBERG` app have today. The comparison sections
 come from reading the code, the two README files, and one real production analysis. The run
-sections (the chr18 run, the genome-wide run, project 575, the mock run, and the cluster trace)
+sections (the chr18 run, the genome-wide run, the baseline pair, project 575, the mock run, and the cluster trace)
 report measured runs.
 
 **Verdict.** 3.0.0 keeps the core Battenberg algorithm and the default settings production uses
@@ -467,7 +467,7 @@ Consumers of these results: `brass` and `jabba` read `purity` and `ploidy`
 and requires `SUCCEEDED` and a value greater than 0.05 (`app:clonality/apps.py:127,169-173`); `wgspost`
 passes the whole analysis directory as `cnv_dir` (`app:wgspost/apps.py:94-97,417-420`); `caveman`
 has the reads of `caveman_*` and `purity`, but someone commented out the lines that pick the
-source app, so the reads never run (`app:caveman/apps.py:95-101`). No
+source app, so the reads never run (`app:caveman/apps.py:87-91`). No
 consumer reads the CN VCF or `CAVEMAN_NCONTAMINATION.txt`.
 
 Caveman doesn't consume `BATTENBERG` results. Commit `0fb09af` (2022-04-07) commented out its
@@ -629,6 +629,31 @@ almost every segment, and the human review before `finalise` should catch the sa
 gain-or-loss choice comes from the fit, not from the data, so the 1.4.x and 3.0.0 numbers for this
 sample can't show which version is closer to the truth.
 
+## Baseline pair on the cluster
+
+On 2026-11-03, 3.0.0 ran all four steps on the baseline pair `IID_H216466` as analysis 605639, with
+the same choices as the 1.x analyses: the chr11 refit of 1.5.0, then the force to purity 0.08 and
+psi 2.05 of 1.4.0, then `finalise` of the forced solution. The first `subclones` attempt counted
+with the Nim counter and took 5 h 30 min. After the switch to `alleleCounter`, a `--restart` run
+reused only the BAM metadata step and two finished chromosome counts, and took 1 h 40 min. The
+1.4.0 `subclones` step of analysis 597599 took 3 h 56 min.
+
+The following table gives the `FRAC_GENOME` row of each solution as rho, psi, and ploidy:
+
+| Solution | 1.4.0 (597599) | 3.0.0 (605639) |
+| --- | --- | --- |
+| Original fit | 0.74 / 2.05 / 2.008 | 0.95 / 2.00 / 2.076 |
+| chr11 refit, 2+1 | Not run | 0.935 / 3.16 / 3.00 |
+| Forced 0.08 / 2.05, finalised | 0.08 / 2.05 / 2.008 | 0.08 / 2.007 / 2.044 |
+
+- **The forced solution agrees.** Isabl reports purity 0.08 for both. It reports ploidy 2.04
+  for 3.0.0, against 2.05 for 1.4.0, which reported psi.
+- **The unforced purity differs, 0.95 against 0.74.** The genome is flat, so every purity
+  explains the data equally well. The somatic mutations put the purity near 0.10, which is why
+  1.4.0 forced 0.08.
+- **`finalise` published the accepted solution.** The top-level files of 605639 equal those of
+  `subclones_rho0.0800_psi2.0500`.
+
 ## Project 575
 
 3.0.0 ran on the six WGS pairs of project 575 on the cluster. Each pair's 1.4.0 analysis
@@ -722,9 +747,14 @@ These numbers check the wiring, not the science: the slice has no copy-number ch
 means nothing. The `refitcn` check uses a copy of the solution with the second segment edited to
 look like a 2+1 gain, because no real segment of the slice gives a valid preset.
 
-Not covered yet: the real `PREPROCESS` and `IMPUTE` scripts, the chrX links, `callChrXsubclones`
-for a male, masked `NA` rows from real data, and a full pipeline run. The genome-wide run
-predates the new scripts.
+The cluster runs cover what these checks can't. Analysis 605639 of the
+[baseline pair](#baseline-pair-on-the-cluster) and analyses 605896 to 605901 of
+[project 575](#project-575) ran the full pipeline on real BAMs, with
+the real `PREPROCESS` and `IMPUTE` scripts and the chrX links. Each of the six project 575
+results has chrX rows. 605639 also ran `refitcn`, `forcecn`, and `finalise` of a forced solution. Two cases
+are still not covered: `callChrXsubclones` for a male, because this document doesn't record the sex
+of any of the seven pairs, and masked `NA` rows, because none of the six project 575 results has a
+masked segment. The genome-wide run predates the new scripts.
 
 One finding: a preset with rho near 0.015, from asking a balanced segment for 4+3, stops
 `fit.copy.number` in `clonal_findcentroid.plot` with `wrong sign in 'by' argument`. The task
