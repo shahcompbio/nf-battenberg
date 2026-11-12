@@ -4,8 +4,8 @@ This document compares, stage by stage, what the cgpBattenberg 1.4.0 R scripts d
 upstream R Battenberg 3.0.0 does, and measures how close 3.0.0 output gets to the output
 contract that `nf-battenberg` and the Isabl `BATTENBERG` app have today. The comparison sections
 come from reading the code, the two README files, and one real production analysis. The run
-sections (the chr18 run, the genome-wide run, the mock run, and the cluster trace) report measured
-runs.
+sections (the chr18 run, the genome-wide run, project 575, the mock run, and the cluster trace)
+report measured runs.
 
 **Verdict.** 3.0.0 keeps the core Battenberg algorithm and the default settings production uses
 today, adds GC correction, segment merging, and copy-number masking, and it keeps the
@@ -470,6 +470,12 @@ has the reads of `caveman_*` and `purity`, but someone commented out the lines t
 source app, so the reads never run (`app:caveman/apps.py:95-101`). No
 consumer reads the CN VCF or `CAVEMAN_NCONTAMINATION.txt`.
 
+Caveman doesn't consume `BATTENBERG` results. Commit `0fb09af` (2022-04-07) commented out its
+lookup, and the lookup is still commented out on `master`. Every Caveman analysis of project 575 ran
+with `dummy_cn_profile.txt` and a normal contamination of 0.1. The production chain is `BWA_MEM`,
+then `PINDEL` 1.5.4, then `CAVEMAN`, and `BATTENBERG` feeds none of these. The app still writes the
+two Caveman copy-number files for parity; whether to keep them is open for the lead.
+
 ## Breaks
 
 Each item affects the contract, a result key, or the reference layout that the contract fixes
@@ -622,6 +628,29 @@ or a sample mix-up, than either a genome-wide gain or a genome-wide loss. Both v
 almost every segment, and the human review before `finalise` should catch the sample either way. The
 gain-or-loss choice comes from the fit, not from the data, so the 1.4.x and 3.0.0 numbers for this
 sample can't show which version is closer to the truth.
+
+## Project 575
+
+3.0.0 ran on the six WGS pairs of project 575 on the cluster. Each pair's 1.4.0 analysis
+finalised the original fit and used neither refit nor force. The workspace script
+`scripts/compare_project.py` compares each pair. The following table gives ploidy, with
+3.0.0 read from `_purity_ploidy.txt` and 1.4.0 from the `FRAC_GENOME` `ploidy` column:
+
+| 1.4.0 analysis | 3.0.0 analysis | 1.4.0 ploidy | 3.0.0 ploidy |
+| --- | --- | --- | --- |
+| 595731 | 605896 | 2.96 | 2.95 |
+| 595703 | 605897 | 4.67 | 4.49 |
+| 595716 | 605898 | 2.90 | 3.11 |
+| 595745 | 605899 | 1.91 | 1.92 |
+| 595680 | 605900 | 3.56 | 3.55 |
+| 595655 | 605901 | 2.96 | 2.84 |
+
+- **The purity agrees** within 0.012 on every pair.
+- **The dominant clonal state agrees** on 93-99% of the genome, except on 595716.
+- **595716 agrees on 86%.** On chr1, the major and minor states of the two-state segments swap
+  over 206 Mb. On chr16, chr19, chr20, and chr22, 1+0 becomes 2+1 over about 100 Mb. 1.4.0's own fit of this sample is
+  weak: goodness of fit 63.7%, with a flat distance landscape.
+- **595703's 1.4.0 fit is also weak**: goodness of fit 66.1%, at ploidy 4.67.
 
 ## Implementation
 
