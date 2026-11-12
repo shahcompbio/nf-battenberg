@@ -178,6 +178,29 @@ No phasing file appears in the output contract or in `APPLICATION_RESULTS`
   counts. The `-XX:+UseParallelOldGC` flag (`bb:R/impute.R:256-282`) may stop a modern JVM from
   starting, because recent Java releases removed that option.
 
+### History: the 1.5.0 check against Toil
+
+In September 2026, one real WGS pair ran through the 1.5.0 pipeline and through `toil_battenberg`
+in production. The following table compares the two runs stage by stage:
+
+| Stage | Result |
+|---|---|
+| Tumour and normal `*_alleleFrequencies_chr11.txt` | Byte-identical |
+| Per-segment LogR | Bit-identical, all 25 segments |
+| The 1,525,510 haplotyped BAFs | Same SNPs. 45.7 % differ by an exact mirror, such as 0.517 against 0.483 |
+| Copy-number calls | 25 of 25 segments agree on boundaries, major and minor copy number, and clonal fraction |
+| The ploidy | 2.96798 against 2.96919 |
+| The purity | 0.6037 against 0.6349 |
+
+The purity gap is phase noise, not a defect. `impute2` picks the phase of each block without a
+fixed seed, so the mirrored BAFs shift each segment's BAF mean slightly. The sample has one
+allelically imbalanced segment, at `chr11:134348134`, and ASCAT reads purity from it alone:
+`rho = (2 * BAF - 1) / (1 - BAF)` turns its BAF gap of 0.00454 into exactly the reported purity
+gap of 0.03115. Production doesn't reproduce its own purity either. When you compare two
+Battenberg runs, compare the copy-number calls and the ploidy. The 3.0.0 pipeline doesn't have
+this problem across reruns, because its `impute2` call runs with seed 0 (see
+[Open questions](#open-questions)).
+
 ## Segmentation and fit
 
 `nf-battenberg` passes no segmentation or fit flags to `battenberg.pl`, so its defaults apply
