@@ -22,7 +22,6 @@ process PREPROCESS {
 
     output:
     tuple val(tumor_name), val(normal_name), path('tmpBattenberg', type: 'dir'), emit: workdir
-    tuple val("${task.process}"), val('battenberg'), eval("Rscript -e 'cat(as.character(packageVersion(\"Battenberg\")))' 2>/dev/null || true"), topic: versions
 
     script:
     def male = is_male ? 'TRUE' : 'FALSE'

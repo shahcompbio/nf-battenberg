@@ -86,19 +86,10 @@ workflow {
         error "Unknown --step '${params.step}'. Use subclones, refitcn, forcecn or finalise."
     }
 
-    versions = channel.topic('versions')
-        .unique()
-        .map { process, tool, version -> [process.tokenize(':')[-1], "${tool}: ${version}"] }
-        .groupTuple()
-        .map { process, tools -> "${process}:\n  ${tools.sort().join('\n  ')}" }
-        .collectFile(name: 'versions.yml', sort: true, newLine: true)
-
     publish:
-    results  = results
-    versions = versions
+    results = results
 }
 
 output {
-    results  { path '.' }
-    versions { path 'pipeline_info' }
+    results { path '.' }
 }

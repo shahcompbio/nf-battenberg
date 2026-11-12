@@ -25,7 +25,6 @@ process BATTENBERG_CORE {
     path "${tumor_name}_rho_and_psi.txt", emit: rho_psi
     path "${tumor_name}_purity_ploidy.txt", emit: purity_ploidy
     path '*.png', emit: plots
-    tuple val("${task.process}"), val('battenberg'), eval("Rscript -e 'cat(format(packageVersion(\"Battenberg\")))' 2>/dev/null || true"), topic: versions
 
     script:
     """

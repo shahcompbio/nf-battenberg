@@ -26,7 +26,6 @@ process REFIT_CN {
     output:
     tuple val(tumor_name), val(normal_name), path('tmpBattenberg', type: 'dir'), emit: workdir
     path "${solution_dir}", type: 'dir', emit: solution
-    tuple val("${task.process}"), val('battenberg'), eval("Rscript -e 'cat(format(packageVersion(\"Battenberg\")))' 2>/dev/null || true"), topic: versions
 
     script:
     def a = refit_args
