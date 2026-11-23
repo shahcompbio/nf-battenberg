@@ -5,7 +5,7 @@
 #   prod : the shipped image. R, Battenberg 3.0.0 (ASCAT 3.2.0, igordot copynumber), impute2,
 #          alleleCounter, samtools for READ_BAM_META, and Python with pandas for bin/*.py.
 #            docker buildx build --target prod --platform=linux/amd64 --load \
-#              -t shahcompbio/nf-battenberg:3.0.0 .
+#              -t ghcr.io/shahcompbio/nf-battenberg:3.0.0 .
 #
 #   dev  : adds the R toolchain, devtools and lintr, and the Battenberg source in /src.
 #          Shell into it to work on the R package.

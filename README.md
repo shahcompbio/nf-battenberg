@@ -27,7 +27,7 @@ pipeline this one replaced.
 
 - Nextflow 26.04 or later.
 - Docker or Singularity. Every process runs in
-  `shahcompbio/nf-battenberg:3.0.0`, built from this repo's `Dockerfile`:
+  `ghcr.io/shahcompbio/nf-battenberg:3.0.0`, built from this repo's `Dockerfile`:
   Battenberg 3.0.0 on R 4.6, ASCAT 3.2.0, `impute2` 2.3.2, `alleleCounter`,
   `samtools`, and Python 3.12 with pandas for `bin/*.py`. See
   [Container](#container).
@@ -410,11 +410,17 @@ is still the check of those.
 
 ### Container
 
-`Dockerfile` builds `shahcompbio/nf-battenberg:3.0.0`:
+`Dockerfile` builds `ghcr.io/shahcompbio/nf-battenberg:3.0.0`, the image that
+`nextflow.config` names. GitHub Actions publishes it: pushing a tag `vX.Y.Z`
+runs `.github/workflows/image.yml`, which runs the smoke check and pushes the
+prod target as `ghcr.io/shahcompbio/nf-battenberg:X.Y.Z`. A pull request that
+changes the `Dockerfile` runs only the smoke check. After the first push, set
+the package's visibility to public, so that the cluster can pull it without a
+token. To build it locally:
 
 ```bash
 docker buildx build --target prod --platform=linux/amd64 \
-    -t shahcompbio/nf-battenberg:3.0.0 .
+    -t ghcr.io/shahcompbio/nf-battenberg:3.0.0 .
 ```
 
 It installs Battenberg 3.0.0 from GitHub at a pinned commit, with ASCAT 3.2.0,
@@ -424,22 +430,16 @@ result is about 365 MB. `docker buildx build --target test` builds it and runs
 a smoke check (`impute2`, `alleleCounter`, `samtools`, `library(Battenberg)`,
 `pandas`).
 
-**On HPC.** Compute nodes can't reach Docker Hub, so the pipeline runs a
-Singularity image instead. Build the prod image for `linux/amd64`, then:
+**On HPC.** Singularity converts the image and keeps it in the cache that the
+Isabl app's cluster profile, `apps/battenberg/iris.config`, names. To load the
+cache before the first run, pull the image once on a login node, under the
+filename that Nextflow looks for:
 
 ```bash
-docker save shahcompbio/nf-battenberg:3.0.0 -o nf-battenberg-3.0.0.tar
-scp nf-battenberg-3.0.0.tar <hpc>:<some dir>/
-ssh <hpc> "cd <some dir> && singularity build nf-battenberg-3.0.0.sif \
-    docker-archive://nf-battenberg-3.0.0.tar"
+cd /data1/papaemme/isabl/opt/singularity
+singularity pull --name ghcr.io-shahcompbio-nf-battenberg-3.0.0.img \
+    docker://ghcr.io/shahcompbio/nf-battenberg:3.0.0
 ```
-
-Put the `.sif` at the `process.container` path in the Isabl app's cluster
-profile, `apps/battenberg/iris.config` (default
-`/data1/shahs3/isabl_data_lake/software/sifs/wgs/nf-battenberg-3.0.0.sif`).
-That profile loads after this repo's `nextflow.config`, so the `.sif` replaces
-the Docker tag. The `docker` and `singularity` profiles keep using the tag for
-local runs.
 
 ### Other
 
