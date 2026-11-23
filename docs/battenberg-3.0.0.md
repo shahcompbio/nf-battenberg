@@ -695,7 +695,7 @@ recorded under [Open questions](#open-questions). `README.md` has the stage tabl
 contract, and the parameters. In short: each stage is a short R script in `bin/` that calls the
 3.0.0 functions with the `battenberg()` defaults; phasing stays a 23-way scatter and now runs
 beside preprocessing; `REFIT_CN` calls `fit.copy.number` with a preset; `FINALISE` also writes the
-Caveman inputs. The image is `shahcompbio/nf-battenberg:3.0.0`, and the app is `BATTENBERG`
+Caveman inputs. The image is `ghcr.io/shahcompbio/nf-battenberg:3.0.0`, and the app is `BATTENBERG`
 3.0.0, changed in place.
 
 ### Fixed defects
