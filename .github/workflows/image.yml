@@ -18,6 +18,9 @@ jobs:
   image:
     runs-on: ubuntu-latest
     steps:
+      # Build from a checkout: buildx cannot fetch this private repo's PR
+      # merge ref itself. .dockerignore keeps the context empty anyway.
+      - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
 
       # Runners start empty, so the Dockerfile's cache mounts are lost between
@@ -25,6 +28,7 @@ jobs:
       - name: Smoke check
         uses: docker/build-push-action@v6
         with:
+          context: .
           target: test
           platforms: linux/amd64
           cache-from: type=gha
@@ -45,6 +49,7 @@ jobs:
         name: Publish
         uses: docker/build-push-action@v6
         with:
+          context: .
           target: prod
           platforms: linux/amd64
           push: true
