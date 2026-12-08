@@ -378,7 +378,8 @@ drops the index, the segmented VCF, the contamination file, and the tarballs.
 `Bio::DB::Sam`, `bgzip`, and `tabix` (`cgp:bin/battenberg_CN_to_VCF.pl:37-49`). Its logic needs
 only `chr`, `startpos`, `endpos`, `nMaj1_A`, `nMin1_A`, the FASTA, and the sample names. It parses
 each row by position, with the index column first (`battenberg_CN_to_VCF.pl:112-113`), so it can
-read a rebuilt 68-field `_subclones.txt` but not the nine-column `_copynumber.txt`.
+read a rebuilt 68-field `_subclones.txt` but not the nine-column `_copynumber.txt`. The pipeline
+replaces it with `bin/cn_vcf.py`, which reads the same five columns by name and needs no FASTA.
 
 ### Caveman inputs
 
@@ -429,7 +430,7 @@ paths in `bb:inst/example/battenberg_wgs.R:79-92`, not by opening them.
 | Beagle jar, `bref3` panel, PLINK maps | Only with `usebeagle=TRUE` | No | No | The GRCh38 bundle has `beagle5.zip`; the README gives no GRCh37 download (`bb:README.md:39-50`). |
 | Chromosome coordinates | No: only cell-line and germline runs read it (`bb:R/battenberg.R:243-283`) | No | No; ships at the root of `bb:` | — |
 | `ignored-contigs.txt` | No: 3.0.0 takes chromosomes from `impute_info` (`bb:R/battenberg.R:204`) | Yes | No | Today `battenberg.pl` uses it to count jobs. |
-| Reference FASTA | No for 3.0.0 itself | Yes | No | The CN VCF writer needs it, so it stays if the pipeline keeps that VCF. |
+| Reference FASTA | No for 3.0.0 itself | Yes | No | Only the 1.4.0 CN VCF writer needs it. `cn_vcf.py` writes `REF` as `N`, so the pipeline needs no FASTA. |
 
 ## Output contract against 3.0.0
 
@@ -451,7 +452,7 @@ The following table sets each row of today's output contract (`nf:README.md:148-
 | Undeclared key `subclones_png` | same name, different content | Same glob as the per-chromosome keys, set only before `SUCCEEDED` (`app:battenberg/apps.py:251-253`). |
 | `{tumor}_genomewide_cn.png`; keys `genomewide_cn_plot_01..05` | same name, different content | A copy of `callSubclones`' `<t>_BattenbergProfile_average.png`. |
 | `subclones_original/`, `subclones_chr*/`, `subclones_rho*/` | pipeline-only | The `cp` of `*_subclones.txt` into each needs the rebuilt file. |
-| `{tumor}_battenberg_cn.vcf.gz` | break | 3.0.0 has no VCF writer. |
+| `{tumor}_battenberg_cn.vcf.gz` | closed | 3.0.0 has no VCF writer. `FINALISE` writes the file and its `.tbi` with `cn_vcf.py`, in the 1.4.0 layout, with the corrected `TCN`. |
 | `intermediates.tar.gz` | pipeline-only | `FINALISE` builds it; it misses the GC-corrected LogR, and its files lose the `snpN` column. |
 | `CAVEMAN_NCONTAMINATION.txt` | pipeline-only | Reads only `FRAC_GENOME` rho, so it works on 3.0.0. |
 | `{tumor}_caveman_{tumour,normal}_cn_input.txt`; keys `caveman_tumour_cn`, `caveman_normal_cn` | break | Built from the CN VCF and, for males, from cgpBattenberg's `fastPCF.R`; 3.0.0 provides neither. |
@@ -467,8 +468,9 @@ Consumers of these results: `brass` and `jabba` read `purity` and `ploidy`
 and requires `SUCCEEDED` and a value greater than 0.05 (`app:clonality/apps.py:127,169-173`); `wgspost`
 passes the whole analysis directory as `cnv_dir` (`app:wgspost/apps.py:94-97,417-420`); `caveman`
 has the reads of `caveman_*` and `purity`, but someone commented out the lines that pick the
-source app, so the reads never run (`app:caveman/apps.py:87-91`). No
-consumer reads the CN VCF or `CAVEMAN_NCONTAMINATION.txt`.
+source app, so the reads never run (`app:caveman/apps.py:87-91`). `click_wgspost`, the tool that
+`wgspost` runs on `cnv_dir`, reads the CN VCF for its Circos plot (inferred). No consumer reads
+`CAVEMAN_NCONTAMINATION.txt`.
 
 Which `BATTENBERG` version a consumer reads after the merge depends on how it finds the app:
 
@@ -480,6 +482,11 @@ Which `BATTENBERG` version a consumer reads after the merge depends on how it fi
 - **`clonality` moves to 3.0.0 with the merge.** It takes the `BattenbergGRCh37` class from code
   (`app:clonality/apps.py:120,127`), so it reads the 3.0.0 record as soon as the merged code is
   installed. A pair that only has a 1.4.0 analysis gives it no purity.
+- **The matched `wgspost` reads the newest `BATTENBERG` analysis.** It looks the app up with
+  `app_version: "latest"`, as the FFPE variant already did (isabl_apps branch
+  `battenberg-cn-vcf`), and skips `REJECTED` analyses. The newest analysis must be `SUCCEEDED`:
+  `isabl_cli` picks the highest primary key and then checks the status. A pair whose newest
+  `BATTENBERG` still waits for review still fails, on the "Expected status" check.
 
 Caveman doesn't consume `BATTENBERG` results. Commit `0fb09af` (2022-04-07) commented out its
 lookup, and the lookup is still commented out on `master`. Every Caveman analysis of project 575 ran
@@ -515,9 +522,9 @@ unchanged name.
    `.tab` files or drop the redraw. Ships: the app's globs follow the 3.0.0 names, and the
    pipeline no longer writes `*_original.png`.
 5. **Copy-number VCF gone.** To close: vendor `battenberg_CN_to_VCF.pl` with `cgpVcf`, PCAP, and
-   `Bio::DB::Sam`, or write a small replacement from the rebuilt `_subclones.txt`. No Isabl
-   consumer reads the VCF, so dropping it from the contract is also an option. Ships: the
-   pipeline drops the VCF.
+   `Bio::DB::Sam`, or write a small replacement from the rebuilt `_subclones.txt`. Closed:
+   `FINALISE` writes the VCF with `bin/cn_vcf.py`, because `click_wgspost` reads it for the
+   Circos plot (inferred, see [Open questions](#open-questions), item 9). `TCN` now holds the total copy number, as [Fixed defects](#fixed-defects) describes.
 6. **Caveman inputs lose their sources.** To close: have `caveman_cn_inputs.py` read
    `nMaj1_A + nMin1_A` from the rebuilt `_subclones.txt` instead of the VCF (inferred to give
    identical values), and either take male X from `callChrXsubclones` or point
@@ -695,7 +702,7 @@ recorded under [Open questions](#open-questions). `README.md` has the stage tabl
 contract, and the parameters. In short: each stage is a short R script in `bin/` that calls the
 3.0.0 functions with the `battenberg()` defaults; phasing stays a 23-way scatter and now runs
 beside preprocessing; `REFIT_CN` calls `fit.copy.number` with a preset; `FINALISE` also writes the
-Caveman inputs. The image is `ghcr.io/shahcompbio/nf-battenberg:3.0.0`, and the app is `BATTENBERG`
+Caveman inputs and the CN VCF. The image is `ghcr.io/shahcompbio/nf-battenberg:3.0.1`, and the app is `BATTENBERG`
 3.0.0, changed in place.
 
 ### Fixed defects
@@ -707,6 +714,12 @@ Caveman inputs. The image is `ghcr.io/shahcompbio/nf-battenberg:3.0.0`, and the 
   TRUE)` and `callSubclones`, so the profile, `psi`, and ploidy come from the new fit.
   The pipeline no longer has `rho_psi.py force` or the `.pre_forcecn.txt` backup.
 - **The app reports the profile ploidy** from `_purity_ploidy.txt`.
+- **`TCN` in the CN VCF holds the total copy number.** 1.4.0 wrote `nMaj1_A` as `TCN`, so a normal
+  segment read `TCN=1`. `cn_vcf.py` writes `TCN = nMaj1_A + nMin1_A` and `MCN = nMin1_A`. On the
+  baseline pair's 1.4.0 `_subclones.txt`, all 25 records keep their `CHROM`, `POS`, and `END`, and
+  the new `TCN` equals the old `TCN + MCN`. Nobody has checked `click_wgspost` against this
+  change: its authors built it against the 1.4.0 file, so if it computes the total as `TCN + MCN`, the
+  Circos now overstates copy number, and the first real `wgspost` run on 3.0.1 output shows it.
 
 ### Breaks that ship
 
@@ -714,7 +727,7 @@ Caveman inputs. The image is `ghcr.io/shahcompbio/nf-battenberg:3.0.0`, and the 
 |---|---|
 | Source of ploidy | `ploidy` reads `_purity_ploidy.txt`: 1.74 against 2.44 from `FRAC_GENOME` on the genome-wide sample. New optional result key `purity_ploidy`. |
 | Plot names | `target_png` and `normal_png` match `<t>.tumour.png` and `<t>.germline.png`. The pipeline no longer writes `*_original.png`. |
-| Copy-number VCF | Dropped from the contract with `cgpVcf`, PCAP, and the `perl` stack. No Isabl consumer reads it. |
+| Copy-number VCF | Same name, layout, and index, written by `cn_vcf.py` instead of `cgpVcf`. The header has no `##contig`, `##reference`, or `##vcfProcessLog` lines, and `##source_<date>.1=battenberg_CN_to_VCF.pl_v1.3.1` becomes `##source=nf-battenberg cn_vcf.py`. `REF` is `N`, and masked segments have no record. For a male sample, the chromosome X `NORMAL` is now `./.:1:0`: the 1.4.0 writer took no sex input and always wrote `./.:2:1`. |
 | Caveman inputs | Built from the rebuilt `_subclones.txt`: `nMaj1_A + nMin1_A`, masked rows skipped, male X normal copy number 1. Male X rows come from `callChrXsubclones`, which replaces `calc_chrX_cn.R`. |
 | Masked segments | Stay `NA` in `_subclones.txt`; the FGA table and the Caveman inputs skip them. |
 | `tmpBattenberg/` | Holds the 3.0.0 working files, no allele counts, no impute panels. No step resumes from a 1.x analysis. |
@@ -805,10 +818,13 @@ them.
 8. **Decided: accept a refit near the preset, and widen the ploidy bounds around it.** 3.0.0
    searches a window around the preset, so a refit lands close to the requested rho and psi but
    not on them.
-9. **`wgspost`.** Which files does the external report tool read from `--cnv_dir`? Its code isn't
-   in this workspace, so any rename in this document may break it.
-10. **Decided: keep `NA`; the FGA table and Caveman inputs skip those rows; the pipeline drops the
-    CN VCF.** 3.0.0 masks copy-number states larger than `max_allowed_state` as `NA`.
+9. **Answered, inferred: `wgspost`.** Its tool, `click_wgspost`, reads the CN VCF from
+   `--cnv_dir` to draw the Circos plot, so `FINALISE` writes that VCF again and closes break 5.
+   Nobody here can read the tool's code. The evidence: a colleague named a VCF as the Circos
+   input, and the unmatched `wgspost` variant, which has no Battenberg folder, first prepares a
+   copy-number VCF for the Circos step (`info/egreport-circos.md`).
+10. **Decided: keep `NA`, and the FGA table, the Caveman inputs, and the CN VCF skip those rows.**
+    3.0.0 masks copy-number states larger than `max_allowed_state` as `NA`.
 11. **Decided: `callChrXsubclones`; `calc_chrX_cn.R` deleted.** `calc_chrX_cn.R` needed
     cgpBattenberg's `fastPCF.R`, and `callChrXsubclones` already writes the male X rows.
 12. **Decided: the `battenberg()` defaults**: segmentation gamma 10, `max_rho` 1.0, grid search
@@ -830,9 +846,10 @@ These don't count toward the breaks, but the project lead should know about them
   `subclones_original` (inferred).** Only the `subclones` step publishes the top-level `_subclones.txt` and
   `_rho_and_psi.txt` (`nf:main.nf:88-93,144-149`), and the app reads those once the analysis
   succeeds (`app:battenberg/apps.py:251-268`). This affects `purity`, `ploidy`, and `subclones`.
-- **The `TCN` field of the CN VCF holds `nMaj1_A`, not the total.** The writer reads field 9 as the total
-  (`cgp:bin/battenberg_CN_to_VCF.pl:113`); a diploid segment shows `TCN=1`. `caveman_cn_inputs.py`
-  adds `TCN + MCN`, which happens to give the right total.
+- **Fixed in 3.0.0: the `TCN` field of the CN VCF holds `nMaj1_A`, not the total.** The writer reads
+  field 9 as the total (`cgp:bin/battenberg_CN_to_VCF.pl:113`), so a diploid segment shows `TCN=1`.
+  `caveman_cn_inputs.py` adds `TCN + MCN`, which happens to give the right total. `cn_vcf.py`
+  writes `nMaj1_A + nMin1_A`.
 - **Two contamination definitions.** cgpBattenberg writes `2(1-rho) / (2(1-rho) + psi·rho)`;
   the pipeline writes `1 - rho`. Real data shows 0.918 against 0.920.
 - **`min_goodness` filters nothing.** The 0.63 setting meets a goodness in percent

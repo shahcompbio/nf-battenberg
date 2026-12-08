@@ -27,9 +27,9 @@ pipeline this one replaced.
 
 - Nextflow 26.04 or later.
 - Docker or Singularity. Every process runs in
-  `ghcr.io/shahcompbio/nf-battenberg:3.0.0`, built from this repo's `Dockerfile`:
+  `ghcr.io/shahcompbio/nf-battenberg:3.0.1`, built from this repo's `Dockerfile`:
   Battenberg 3.0.0 on R 4.6, ASCAT 3.2.0, `impute2` 2.3.2, `alleleCounter`,
-  `samtools`, and Python 3.12 with pandas for `bin/*.py`. See
+  `samtools`, `bgzip` and `tabix`, and Python 3.12 with pandas for `bin/*.py`. See
   [Container](#container).
 - The Battenberg reference bundle. Pass `--refdir <dir>`. The pipeline reads
   every panel from it at these paths:
@@ -144,7 +144,9 @@ the new profile. The result goes to `subclones_chr*/` or `subclones_rho*/`.
 `tmpBattenberg/` and publishes it as the top-level files Isabl reads, tars the
 intermediates, and writes the Caveman inputs: tumour copy number
 `nMaj1_A + nMin1_A` per segment, segments without a copy number skipped, and
-normal copy number 2, or 1 on X for a male.
+normal copy number 2, or 1 on X for a male. It also writes the copy-number VCF
+that `wgspost` likely reads, with the same segments: tumour `TCN` is
+`nMaj1_A + nMin1_A` and `MCN` is `nMin1_A`.
 
 The pipeline fixes the preprocessing seed and the subclone bootstrap seed at
 1, so a rerun on the same input gives the same output.
@@ -166,9 +168,10 @@ no allele counts and no impute panels.
 | `{tumor}_genomewide_cn.png`, also in each `subclones_*/`: a copy of that fit's `{tumor}_BattenbergProfile_average.png` | `subclones`, `refitcn`, `forcecn`, `finalise` |
 | `subclones_original/`, `subclones_chr*/`, `subclones_rho*/`: the plots, `_rho_and_psi.txt`, `_purity_ploidy.txt`, `_subclones.txt`, `_copynumber*.txt` | `subclones`, `refitcn`, `forcecn` |
 | `intermediates.tar.gz`, `CAVEMAN_NCONTAMINATION.txt`, `{tumor}_caveman_{tumour,normal}_cn_input.txt` | `finalise` |
+| `{tumor}_battenberg_cn.vcf.gz` and its `.tbi`: the 1.4.0 layout, `REF` `N`, no `##contig` lines, tumour `TCN` the total copy number, male X normal `1:0` where 1.4.0 always wrote `2:1` | `finalise` |
 | `.script.sh`, `pipeline_info/execution_{report,timeline}*.html` | all. The app registers all three, and the report and timeline are optional |
 
-Gone since 1.5.0: `{tumor}_battenberg_cn.vcf.gz`, `*_original.png`, the
+Gone since 1.5.0: `*_original.png`, the
 `*Tumor*.png` and `*Germline*.png` names, and the top-level
 `{tumor}_mutantLogR.tab`. No step resumes from a 1.x `tmpBattenberg/`.
 
@@ -251,7 +254,8 @@ nextflow run shahcompbio/nf-battenberg -r main -profile singularity \
 
 Output: the solution's `_subclones.txt`, `_rho_and_psi.txt`,
 `_purity_ploidy.txt` and plots at the top level, `intermediates.tar.gz`, the
-Caveman copy-number inputs, and `CAVEMAN_NCONTAMINATION.txt`.
+Caveman copy-number inputs, `CAVEMAN_NCONTAMINATION.txt`, and
+`{tumor}_battenberg_cn.vcf.gz` with its index.
 
 ## Isabl integration
 
@@ -410,7 +414,7 @@ is still the check of those.
 
 ### Container
 
-`Dockerfile` builds `ghcr.io/shahcompbio/nf-battenberg:3.0.0`, the image that
+`Dockerfile` builds `ghcr.io/shahcompbio/nf-battenberg:3.0.1`, the image that
 `nextflow.config` names. GitHub Actions publishes it: pushing a tag `vX.Y.Z`
 runs `.github/workflows/image.yml`, which runs the smoke check and pushes the
 prod target as `ghcr.io/shahcompbio/nf-battenberg:X.Y.Z`. A pull request that
@@ -420,14 +424,14 @@ token. To build it locally:
 
 ```bash
 docker buildx build --target prod --platform=linux/amd64 \
-    -t ghcr.io/shahcompbio/nf-battenberg:3.0.0 .
+    -t ghcr.io/shahcompbio/nf-battenberg:3.0.1 .
 ```
 
 It installs Battenberg 3.0.0 from GitHub at a pinned commit, with ASCAT 3.2.0,
-`impute2` 2.3.2 (checksum pinned), `alleleCounter`, `samtools`, and Python 3
+`impute2` 2.3.2 (checksum pinned), `alleleCounter`, `samtools`, `tabix`, and Python 3
 with pandas from Ubuntu 24.04. It needs no build context. The
 result is about 365 MB. `docker buildx build --target test` builds it and runs
-a smoke check (`impute2`, `alleleCounter`, `samtools`, `library(Battenberg)`,
+a smoke check (`impute2`, `alleleCounter`, `samtools`, `bgzip`, `tabix`, `library(Battenberg)`,
 `pandas`).
 
 **On HPC.** Singularity converts the image and keeps it in the cache that the
@@ -437,8 +441,8 @@ filename that Nextflow looks for:
 
 ```bash
 cd /data1/papaemme/isabl/opt/singularity
-singularity pull --name ghcr.io-shahcompbio-nf-battenberg-3.0.0.img \
-    docker://ghcr.io/shahcompbio/nf-battenberg:3.0.0
+singularity pull --name ghcr.io-shahcompbio-nf-battenberg-3.0.1.img \
+    docker://ghcr.io/shahcompbio/nf-battenberg:3.0.1
 ```
 
 ### Other
