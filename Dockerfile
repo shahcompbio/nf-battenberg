@@ -3,17 +3,16 @@
 # nf-battenberg — upstream R Battenberg 3.0.0 for this pipeline, three targets from one file:
 #
 #   prod : the shipped image. R, Battenberg 3.0.0 (ASCAT 3.2.0, igordot copynumber), impute2,
-#          alleleCounter, samtools for READ_BAM_META, tabix (bgzip, tabix) for the copy-number
-#          VCF, and Python with pandas for bin/*.py.
+#          alleleCounter, samtools for READ_BAM_META, and Python with pandas for bin/*.py.
 #            docker buildx build --target prod --platform=linux/amd64 --load \
-#              -t ghcr.io/shahcompbio/nf-battenberg:3.0.1 .
+#              -t ghcr.io/shahcompbio/nf-battenberg:3.0.0 .
 #
 #   dev  : adds the R toolchain, devtools and lintr, and the Battenberg source in /src.
 #          Shell into it to work on the R package.
-#            docker buildx build --target dev --platform=linux/amd64 --load -t nf-battenberg:3.0.1-dev .
+#            docker buildx build --target dev --platform=linux/amd64 --load -t nf-battenberg:3.0.0-dev .
 #
 #   test : prod plus a smoke check as its final layer, so the build fails if a tool is missing.
-#            docker buildx build --target test --platform=linux/amd64 --load -t nf-battenberg:3.0.1-test .
+#            docker buildx build --target test --platform=linux/amd64 --load -t nf-battenberg:3.0.0-test .
 #
 # Every source is fetched at a pinned commit or checksum, so the build uses no context
 # (.dockerignore keeps it empty). linux/amd64 only: impute2 ships as an x86_64 static binary.
@@ -86,7 +85,7 @@ SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 LABEL org.opencontainers.image.title="nf-battenberg" \
       org.opencontainers.image.description="Battenberg 3.0.0 for the nf-battenberg pipeline" \
       org.opencontainers.image.source="https://github.com/shahcompbio/nf-battenberg" \
-      org.opencontainers.image.version="3.0.1"
+      org.opencontainers.image.version="3.0.0"
 
 ENV LANG=C.UTF-8
 RUN rm -f /etc/apt/apt.conf.d/docker-clean \
@@ -103,7 +102,7 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     --mount=type=cache,target=/var/lib/apt,sharing=locked \
     apt-get update \
  && xargs apt-get install -y --no-install-recommends \
-      libhts3t64 samtools tabix python3 python3-pandas < /opt/r-debs.txt
+      libhts3t64 samtools python3 python3-pandas < /opt/r-debs.txt
 
 COPY --from=builder /usr/local/lib/R/site-library /usr/local/lib/R/site-library
 COPY --from=builder /usr/local/bin/alleleCounter /usr/local/bin/impute2 /usr/local/bin/
@@ -115,6 +114,6 @@ CMD ["/bin/bash"]
 # ---------------------------------------------------------------------------
 
 FROM prod AS test
-RUN command -v impute2 samtools bgzip tabix python3 Rscript alleleCounter \
+RUN command -v impute2 samtools python3 Rscript alleleCounter \
  && Rscript -e 'library(Battenberg); library(copynumber); library(ASCAT)' \
  && python3 -c 'import pandas; print("pandas", pandas.__version__)'
