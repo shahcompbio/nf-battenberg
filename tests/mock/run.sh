@@ -6,7 +6,7 @@
 # accepted solution, the Caveman inputs. About one minute in total.
 #
 # Usage: tests/mock/run.sh [CHR18_WORK_DIR] [OUT_DIR]
-# Needs JAVA_HOME, nextflow, Docker and the ghcr.io/shahcompbio/nf-battenberg:3.0.0 image.
+# Needs JAVA_HOME, nextflow, Docker and the ghcr.io/shahcompbio/nf-battenberg:3.0.1 image.
 set -euo pipefail
 
 repo=$(cd "$(dirname "$0")/../.." && pwd)
