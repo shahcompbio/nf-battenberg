@@ -57,6 +57,8 @@ workflow {
                 FINALISE.out.ncontamination,
                 FINALISE.out.tumour_cn,
                 FINALISE.out.normal_cn,
+                FINALISE.out.cn_vcf,
+                FINALISE.out.cn_vcf_tbi,
                 FINALISE.out.subclones,
                 FINALISE.out.rho_psi,
                 FINALISE.out.purity_ploidy,

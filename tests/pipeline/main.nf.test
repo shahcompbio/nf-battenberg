@@ -98,6 +98,8 @@ nextflow_pipeline {
             assert path("$outputDir/CAVEMAN_NCONTAMINATION.txt").exists()
             assert path("$outputDir/tumor_caveman_tumour_cn_input.txt").exists()
             assert path("$outputDir/tumor_caveman_normal_cn_input.txt").exists()
+            assert path("$outputDir/tumor_battenberg_cn.vcf.gz").exists()
+            assert path("$outputDir/tumor_battenberg_cn.vcf.gz.tbi").exists()
             assert path("$outputDir/intermediates.tar.gz").exists()
             assert path("$outputDir/tmpBattenberg/tumor_mutantBAF.tab").exists()
         }
