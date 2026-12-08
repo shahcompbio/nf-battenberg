@@ -1,7 +1,9 @@
 // Finalise the accepted solution: stage it back into tmpBattenberg/, pack the
 // intermediates, publish the solution as the top-level files Isabl reads, and
-// write the Caveman copy-number inputs (bin/caveman_cn_inputs.py). A male
-// sample's chromosome X rows come from callChrXsubclones in the solution.
+// write the Caveman copy-number inputs (bin/caveman_cn_inputs.py) and the
+// copy-number VCF that click_wgspost likely reads (bin/cn_vcf.py, bgzip and
+// tabix). A male sample's chromosome X rows come from callChrXsubclones in the
+// solution.
 
 process FINALISE {
     tag "${tumor_name}"
@@ -17,6 +19,8 @@ process FINALISE {
     path 'CAVEMAN_NCONTAMINATION.txt', emit: ncontamination
     path "${tumor_name}_caveman_tumour_cn_input.txt", emit: tumour_cn
     path "${tumor_name}_caveman_normal_cn_input.txt", emit: normal_cn
+    path "${tumor_name}_battenberg_cn.vcf.gz", emit: cn_vcf
+    path "${tumor_name}_battenberg_cn.vcf.gz.tbi", emit: cn_vcf_tbi
     path "${tumor_name}_subclones.txt", emit: subclones
     path "${tumor_name}_rho_and_psi.txt", emit: rho_psi
     path "${tumor_name}_purity_ploidy.txt", emit: purity_ploidy
@@ -41,6 +45,14 @@ process FINALISE {
         --out-ncontamination CAVEMAN_NCONTAMINATION.txt \\
         --out-tumour ${tumor_name}_caveman_tumour_cn_input.txt \\
         --out-normal ${tumor_name}_caveman_normal_cn_input.txt ${male_flag}
+
+    cn_vcf.py \\
+        --subclones ${tumor_name}_subclones.txt \\
+        --tumour-name ${tumor_name} \\
+        --normal-name ${normal_name} \\
+        --out ${tumor_name}_battenberg_cn.vcf ${male_flag}
+    bgzip ${tumor_name}_battenberg_cn.vcf
+    tabix -p vcf ${tumor_name}_battenberg_cn.vcf.gz
     """
 
     stub:
@@ -52,5 +64,6 @@ process FINALISE {
     echo 0.10000 > CAVEMAN_NCONTAMINATION.txt
     printf '1\\t101\\t200\\t4\\n' > ${tumor_name}_caveman_tumour_cn_input.txt
     printf '1\\t101\\t200\\t2\\n' > ${tumor_name}_caveman_normal_cn_input.txt
+    touch ${tumor_name}_battenberg_cn.vcf.gz ${tumor_name}_battenberg_cn.vcf.gz.tbi
     """
 }
